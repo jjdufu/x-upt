@@ -3,11 +3,15 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import {
+  batchUpdateEnvelopeProducts,
   disableFront,
   disableMethod,
   enableFront,
   enableMethod,
+  fetchEnvelopeProducts,
+  updateEnvelopeProduct,
   updateFront,
+  updateMethodLatency,
 } from "../api/fronts";
 import { ApiRequestError } from "../api/http";
 import { fetchSystemStatus, updateSettings } from "../api/status";
@@ -16,9 +20,13 @@ import type {
   FrontStatus,
   FrontUpdatePayload,
   GlobalSettings,
+  LatencyPolicy,
   MethodStatus,
+  ProductBatchUpdatePayload,
+  ProductStatus,
   SystemStatus,
 } from "../api/types";
+import EnvelopeProductsSection from "../components/EnvelopeProductsSection.vue";
 import MethodSwitchCard from "../components/MethodSwitchCard.vue";
 import UiBadge from "../components/ui/UiBadge.vue";
 import UiButton from "../components/ui/UiButton.vue";
@@ -33,6 +41,8 @@ const { push } = useToast();
 
 const loading = ref(true);
 const statusData = ref<SystemStatus | null>(null);
+const products = ref<ProductStatus[]>([]);
+const batchBusy = ref(false);
 const busyKeys = reactive<Record<string, boolean>>({});
 
 const settingsOpen = ref(false);
@@ -65,6 +75,9 @@ const frontForm = reactive({
   ws_max_conn: 1024,
   ws_ping_secs: 30,
   job_workers: 4,
+  latency_enabled: false,
+  latency_min_ms: 20,
+  latency_max_ms: 100,
 });
 
 const coreFronts = computed(() =>
@@ -77,13 +90,91 @@ const envelopeFronts = computed(() =>
 async function refreshAll(): Promise<void> {
   loading.value = true;
   try {
-    const res = await fetchSystemStatus();
+    const [res, prodRes] = await Promise.all([
+      fetchSystemStatus(),
+      fetchEnvelopeProducts(),
+    ]);
     statusData.value = res;
+    products.value = prodRes.items;
     Object.assign(settingsForm, res.settings);
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "状态读取失败", "error");
   } finally {
     loading.value = false;
+  }
+}
+
+async function onSaveMethodLatency(
+  item: MethodStatus,
+  latency: LatencyPolicy,
+): Promise<void> {
+  const key = `method:${item.method}`;
+  busyKeys[key] = true;
+  try {
+    await updateMethodLatency(item.method, latency);
+    push("已保存接口随机时延", "success");
+    await refreshAll();
+  } catch (err) {
+    push(err instanceof ApiRequestError ? err.message : "时延保存失败", "error");
+  } finally {
+    busyKeys[key] = false;
+  }
+}
+
+async function onToggleProduct(
+  product: ProductStatus,
+  next: boolean,
+): Promise<void> {
+  const key = `product:${product.product_id}`;
+  busyKeys[key] = true;
+  try {
+    await updateEnvelopeProduct(product.product_id, {
+      enabled: next,
+      latency: product.latency,
+    });
+    push(next ? "产品接口已启用" : "产品接口已停用", next ? "success" : "info");
+    await refreshAll();
+  } catch (err) {
+    push(err instanceof ApiRequestError ? err.message : "操作失败", "error");
+    await refreshAll();
+  } finally {
+    busyKeys[key] = false;
+  }
+}
+
+async function onSaveProductLatency(
+  product: ProductStatus,
+  latency: LatencyPolicy,
+): Promise<void> {
+  const key = `product:${product.product_id}`;
+  busyKeys[key] = true;
+  try {
+    await updateEnvelopeProduct(product.product_id, {
+      enabled: product.enabled,
+      latency,
+    });
+    push("已保存产品接口时延", "success");
+    await refreshAll();
+  } catch (err) {
+    push(err instanceof ApiRequestError ? err.message : "时延保存失败", "error");
+  } finally {
+    busyKeys[key] = false;
+  }
+}
+
+async function onBatchProducts(
+  payload: ProductBatchUpdatePayload,
+): Promise<void> {
+  batchBusy.value = true;
+  try {
+    await batchUpdateEnvelopeProducts(payload);
+    push("批量更新已生效", "success");
+    await refreshAll();
+  } catch (err) {
+    push(err instanceof ApiRequestError ? err.message : "批量更新失败", "error");
+    await refreshAll();
+  } finally {
+    batchBusy.value = false;
   }
 }
 
@@ -174,6 +265,9 @@ function openFrontConfig(front: FrontStatus): void {
   frontForm.ws_max_conn = front.ws_max_conn;
   frontForm.ws_ping_secs = front.ws_ping_secs;
   frontForm.job_workers = front.job_workers;
+  frontForm.latency_enabled = front.latency.enabled;
+  frontForm.latency_min_ms = front.latency.min_ms;
+  frontForm.latency_max_ms = front.latency.max_ms;
   frontDialogOpen.value = true;
 }
 
@@ -203,6 +297,11 @@ async function saveFrontConfig(): Promise<void> {
       ws_max_conn: Number(frontForm.ws_max_conn),
       ws_ping_secs: Number(frontForm.ws_ping_secs),
       job_workers: Number(frontForm.job_workers),
+      latency: {
+        enabled: frontForm.latency_enabled,
+        min_ms: Number(frontForm.latency_min_ms),
+        max_ms: Number(frontForm.latency_max_ms),
+      },
     };
     if (frontForm.tls_cert_pem.trim().length > 0) {
       payload.tls_cert_pem = frontForm.tls_cert_pem.trim();
@@ -275,6 +374,9 @@ onMounted(() => {
         <UiBadge v-if="statusData" tone="neutral" test-id="summary-secrets-count">
           密钥 {{ statusData.counts.envelope_secrets }}
         </UiBadge>
+        <UiBadge v-if="statusData" tone="neutral" test-id="summary-products-count">
+          产品接口 {{ statusData.counts.envelope_products_enabled }}/{{ statusData.counts.envelope_products_total }}
+        </UiBadge>
       </div>
 
       <div class="flex items-center gap-2">
@@ -308,6 +410,7 @@ onMounted(() => {
           :busy="Boolean(busyKeys[`method:${m.method}`])"
           @toggle="onToggleMethod"
           @goto-import="onGotoImport"
+          @save-latency="onSaveMethodLatency"
         />
       </div>
     </section>
@@ -331,6 +434,9 @@ onMounted(() => {
                   {{ frontStatusText(f) }}
                 </UiBadge>
                 <UiBadge v-if="f.tls_enabled" tone="info">TLS</UiBadge>
+                <UiBadge v-if="f.latency.enabled" tone="info" :test-id="`front-latency-badge-${f.name}`">
+                  独立 {{ f.latency.min_ms }}–{{ f.latency.max_ms }} ms
+                </UiBadge>
               </div>
               <p class="mt-0.5 text-xs text-slate-500">
                 {{ f.protocol }} · <span class="font-mono">{{ f.host }}:{{ f.port }}</span>
@@ -399,6 +505,9 @@ onMounted(() => {
                 <UiBadge :tone="frontStatusTone(f)" :test-id="`front-badge-${f.name}`">
                   {{ frontStatusText(f) }}
                 </UiBadge>
+                <UiBadge v-if="f.latency.enabled" tone="info" :test-id="`front-latency-badge-${f.name}`">
+                  独立 {{ f.latency.min_ms }}–{{ f.latency.max_ms }} ms
+                </UiBadge>
               </div>
               <p class="mt-0.5 text-xs text-slate-500">
                 {{ f.protocol }} · <span class="font-mono">{{ f.host }}:{{ f.port }}</span>
@@ -448,6 +557,15 @@ onMounted(() => {
         </UiCard>
       </div>
     </section>
+
+    <EnvelopeProductsSection
+      :products="products"
+      :busy-keys="busyKeys"
+      :batch-busy="batchBusy"
+      @toggle-product="onToggleProduct"
+      @save-product-latency="onSaveProductLatency"
+      @batch-update="onBatchProducts"
+    />
 
     <UiDialog
       v-model:open="settingsOpen"
@@ -669,6 +787,37 @@ onMounted(() => {
             placeholder="4"
             @update:model-value="(v) => (frontForm.job_workers = Number(v))"
           />
+        </div>
+
+        <div class="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <label class="flex items-center justify-between gap-2 text-xs font-medium text-slate-700">
+            <span>接入面独立随机时延（开启后覆盖全局默认时延）</span>
+            <UiSwitch
+              v-model="frontForm.latency_enabled"
+              test-id="front-latency-enabled"
+              aria-label="接入面独立随机时延"
+            />
+          </label>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <UiInput
+              :model-value="frontForm.latency_min_ms"
+              type="number"
+              :min="0"
+              :max="60000"
+              label="最小延迟 (ms)"
+              test-id="front-latency-min"
+              @update:model-value="(v) => (frontForm.latency_min_ms = Number(v))"
+            />
+            <UiInput
+              :model-value="frontForm.latency_max_ms"
+              type="number"
+              :min="0"
+              :max="60000"
+              label="最大延迟 (ms)"
+              test-id="front-latency-max"
+              @update:model-value="(v) => (frontForm.latency_max_ms = Number(v))"
+            />
+          </div>
         </div>
 
         <div class="flex justify-end gap-2 pt-2">

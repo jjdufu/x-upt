@@ -26,6 +26,44 @@ export interface AuthSession {
   authenticated: boolean;
 }
 
+export interface LatencyPolicy {
+  enabled: boolean;
+  min_ms: number;
+  max_ms: number;
+}
+
+export type ProductCategory =
+  | "vehicle_info"
+  | "insurance_fraud"
+  | "identity_face"
+  | "location_transport"
+  | "enterprise_credit"
+  | "async_report";
+
+export interface ProductStatus {
+  product_id: string;
+  name: string;
+  category: ProductCategory;
+  category_label: string;
+  path: string;
+  is_async: boolean;
+  success_code: number;
+  enabled: boolean;
+  latency: LatencyPolicy;
+  sample_count: number;
+}
+
+export interface ProductUpdatePayload {
+  enabled: boolean;
+  latency: LatencyPolicy;
+}
+
+export interface ProductBatchUpdatePayload {
+  category?: string | null;
+  enabled?: boolean;
+  latency?: LatencyPolicy;
+}
+
 export interface GlobalSettings {
   latency_min_ms: number;
   latency_max_ms: number;
@@ -43,6 +81,7 @@ export interface MethodStatus {
   enabled: boolean;
   can_enable: boolean;
   missing_preconditions: string[];
+  latency: LatencyPolicy;
 }
 
 export interface FrontStatus {
@@ -68,6 +107,7 @@ export interface FrontStatus {
   profile_count: number;
   can_enable: boolean;
   missing_preconditions: string[];
+  latency: LatencyPolicy;
 }
 
 export interface SystemCounts {
@@ -81,6 +121,8 @@ export interface SystemCounts {
   apps: number;
   envelope_secrets: number;
   envelope_profiles: number;
+  envelope_products_enabled: number;
+  envelope_products_total: number;
 }
 
 export interface SystemStatus {
@@ -106,6 +148,7 @@ export interface FrontUpdatePayload {
   ws_max_conn: number;
   ws_ping_secs: number;
   job_workers: number;
+  latency?: LatencyPolicy;
 }
 
 export interface ImageMeta {

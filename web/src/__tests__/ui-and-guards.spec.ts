@@ -4,15 +4,18 @@ import { describe, expect, it } from "vitest";
 import { isAppMeta, isImageMeta, isPostsPage } from "../api/assets";
 import { isFrontDoc } from "../api/docs";
 import { isEnvelopeProfilesResponse, isSecretMeta } from "../api/envelopes";
+import { isProductStatus } from "../api/fronts";
 import { isApiErrorBody, parseApiError } from "../api/http";
 import { isAccessLogEntry, isJobEntry } from "../api/logs";
 import {
   isAuthSession,
   isFrontStatus,
+  isLatencyPolicy,
   isMethodStatus,
   isSystemStatus,
 } from "../api/status";
-import type { MethodStatus } from "../api/types";
+import type { MethodStatus, ProductStatus } from "../api/types";
+import EnvelopeProductsSection from "../components/EnvelopeProductsSection.vue";
 import MethodSwitchCard from "../components/MethodSwitchCard.vue";
 import UiSelect from "../components/ui/UiSelect.vue";
 
@@ -39,12 +42,16 @@ describe("API type guards", () => {
     expect(isAuthSession({ auth_required: false, authenticated: true })).toBe(true);
     expect(isAuthSession({ auth_required: "no", authenticated: true })).toBe(false);
 
+    expect(isLatencyPolicy({ enabled: true, min_ms: 15, max_ms: 80 })).toBe(true);
+    expect(isLatencyPolicy({ enabled: "yes", min_ms: 15, max_ms: 80 })).toBe(false);
+
     const methodObj = {
       method: "x_upt.photos.render",
       label: "图片渲染 (photos.render)",
       enabled: false,
       can_enable: false,
       missing_preconditions: ["需导入三类场景图片"],
+      latency: { enabled: false, min_ms: 20, max_ms: 100 },
     };
     const method: unknown = methodObj;
     expect(isMethodStatus(method)).toBe(true);
@@ -73,8 +80,24 @@ describe("API type guards", () => {
       profile_count: 0,
       can_enable: false,
       missing_preconditions: ["需至少开启 1 个业务子接口"],
+      latency: { enabled: true, min_ms: 50, max_ms: 150 },
     };
     expect(isFrontStatus(front)).toBe(true);
+
+    expect(
+      isProductStatus({
+        product_id: "30000105",
+        name: "车辆基本信息查询-V3",
+        category: "vehicle_info",
+        category_label: "车辆基础与估值",
+        path: "/route.do",
+        is_async: false,
+        success_code: 1000,
+        enabled: true,
+        latency: { enabled: true, min_ms: 30, max_ms: 90 },
+        sample_count: 50,
+      }),
+    ).toBe(true);
 
     const statusPayload: unknown = {
       version: "0.1.0",
@@ -86,6 +109,8 @@ describe("API type guards", () => {
         apps: 0,
         envelope_secrets: 0,
         envelope_profiles: 0,
+        envelope_products_enabled: 0,
+        envelope_products_total: 64,
       },
       settings: {
         latency_min_ms: 20,
@@ -221,6 +246,7 @@ describe("MethodSwitchCard & UiSelect", () => {
       enabled: false,
       can_enable: false,
       missing_preconditions: ["缺少 article_cover 场景图片"],
+      latency: { enabled: false, min_ms: 20, max_ms: 100 },
     };
 
     const wrapper = mount(MethodSwitchCard, {
@@ -251,11 +277,16 @@ describe("MethodSwitchCard & UiSelect", () => {
       enabled: false,
       can_enable: true,
       missing_preconditions: [],
+      latency: { enabled: true, min_ms: 40, max_ms: 120 },
     };
 
     const wrapper = mount(MethodSwitchCard, {
       props: { item: readyItem },
     });
+
+    expect(
+      wrapper.get('[data-testid="method-latency-badge-x_upt.photos.render"]').text(),
+    ).toContain("40–120 ms");
 
     const sw = wrapper.get('[data-testid="method-switch-x_upt.photos.render"]');
     expect(sw.attributes("disabled")).toBeUndefined();
@@ -266,12 +297,89 @@ describe("MethodSwitchCard & UiSelect", () => {
     await sw.trigger("click");
     expect(wrapper.emitted("toggle")?.[0]).toEqual([readyItem, true]);
 
+    await wrapper
+      .get('[data-testid="method-latency-btn-x_upt.photos.render"]')
+      .trigger("click");
+    await wrapper
+      .get('[data-testid="method-latency-min-x_upt.photos.render"]')
+      .setValue("60");
+    await wrapper
+      .get('[data-testid="method-latency-max-x_upt.photos.render"]')
+      .setValue("180");
+    await wrapper
+      .get('[data-testid="method-latency-panel-x_upt.photos.render"]')
+      .trigger("submit");
+    expect(wrapper.emitted("saveLatency")?.[0]).toEqual([
+      readyItem,
+      { enabled: true, min_ms: 60, max_ms: 180 },
+    ]);
+
     await wrapper.setProps({
       item: { ...readyItem, enabled: true },
     });
     expect(
       wrapper.get('[data-testid="method-badge-x_upt.photos.render"]').text(),
     ).toBe("运行中");
+  });
+
+  it("renders EnvelopeProductsSection with independent switches and latency editor", async () => {
+    const sampleProducts: ProductStatus[] = [
+      {
+        product_id: "30000105",
+        name: "车辆基本信息查询-V3",
+        category: "vehicle_info",
+        category_label: "车辆基础与估值",
+        path: "/route.do",
+        is_async: false,
+        success_code: 1000,
+        enabled: false,
+        latency: { enabled: false, min_ms: 20, max_ms: 100 },
+        sample_count: 50,
+      },
+      {
+        product_id: "30000155",
+        name: "企业信息查询",
+        category: "enterprise_credit",
+        category_label: "企业工商与征信",
+        path: "/zxIcInfoValidate",
+        is_async: false,
+        success_code: 1000,
+        enabled: true,
+        latency: { enabled: true, min_ms: 50, max_ms: 200 },
+        sample_count: 50,
+      },
+    ];
+
+    const wrapper = mount(EnvelopeProductsSection, {
+      props: { products: sampleProducts },
+    });
+
+    expect(wrapper.get('[data-testid="products-enabled-badge"]').text()).toContain(
+      "已启用 1 / 2",
+    );
+
+    await wrapper.get('[data-testid="product-switch-30000105"]').trigger("click");
+    expect(wrapper.emitted("toggleProduct")?.[0]).toEqual([
+      sampleProducts[0],
+      true,
+    ]);
+
+    await wrapper
+      .get('[data-testid="product-latency-btn-30000155"]')
+      .trigger("click");
+    await wrapper
+      .get('[data-testid="product-latency-min-30000155"]')
+      .setValue("80");
+    await wrapper
+      .get('[data-testid="product-latency-max-30000155"]')
+      .setValue("250");
+    await wrapper
+      .get('[data-testid="product-latency-panel-30000155"]')
+      .trigger("submit");
+    expect(wrapper.emitted("saveProductLatency")?.[0]).toEqual([
+      sampleProducts[1],
+      { enabled: true, min_ms: 80, max_ms: 250 },
+    ]);
   });
 
   it("emits selected value from UiSelect", async () => {

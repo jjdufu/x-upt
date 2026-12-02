@@ -29,10 +29,10 @@ flowchart TD
 
 | 模块路径 | 职责边界 |
 |---|---|
-| `crates/x-upt-core` | 领域模型、开关前置门控纯函数、`posts.search` / `photos.render` / `imgdef.compare` 确定性内存计算核、同源文档与 OpenAPI 生成器、31 列日志模型及统一错误类型 `AppError`（零网络、数据库、静态嵌入依赖） |
-| `crates/x-upt-crypto` | 10 种 HTTP 鉴权校验器、表单 `HMAC-SHA256` 双向签名、信封 3 种规范化拼串（`canon`）、闭集签名/加解密/密钥封装原语（`crypt`）及密钥格式校验 |
-| `crates/x-upt-store` | 基于 bundled `rusqlite`（开启 `WAL` 与 `FOREIGN KEY`）管理 `<data-dir>/x-upt.db`，执行只追加幂等迁移，在数据库事务内原子完成素材增删与开关前置校验 |
-| `crates/x-upt-fronts` | 实现 `FrontSupervisor`，动态热绑定/释放 15 个模拟接入面的 `TcpListener`，按面物理隔离内存令牌桶、Nonce 防重放表与异步 `JobStore`，基于 `ArcSwap` 只读快照实现零锁竞争高频派发 |
+| `crates/x-upt-core` | 领域模型、单接口随机时延策略、开关前置门控纯函数、3 个确定性内存计算核、64 项真实业务产品接口（每接口 50 条模拟样本）、同源文档与 OpenAPI 生成器、31 列日志模型及统一错误类型 `AppError`（零网络、数据库、静态嵌入依赖） |
+| `crates/x-upt-crypto` | 10 种 HTTP 鉴权校验器、表单 `HMAC-SHA256` 双向签名、信封 3 种规范化拼串（`canon`）、闭集签名/加解密/密钥封装原语（`crypt`）、节流防重放 `NonceStore` 及密钥格式校验 |
+| `crates/x-upt-store` | 基于 bundled `rusqlite`（开启 `WAL` 与 `FOREIGN KEY`）管理 `<data-dir>/x-upt.db`，执行只追加幂等迁移（`v1` + `v2`），在数据库事务内原子完成素材增删、单接口时延配置与开关前置校验 |
+| `crates/x-upt-fronts` | 实现 `FrontSupervisor`，动态热绑定/释放 15 个模拟接入面的 `TcpListener`，提供 64 项业务产品网关路由与异步报告生成，后台独立缓冲线程非阻塞刷写 `access_log`，基于 `ArcSwap` 只读快照实现高并发零锁竞争派发 |
 | `crates/x-upt` | 主二进制入口：解析 CLI 与环境变量，监听管理控制台端口，挂载 `/health`、`/api/v1/*`（契约定义见 [admin-openapi.json](../crates/x-upt/admin-openapi.json)）与 `rust-embed` 静态前端 |
 | `web/` | 离线自包含前端工作台（零外部 CDN），生产产物 `web/dist` 在编译期嵌入主二进制 |
 
@@ -98,8 +98,9 @@ x-upt version
 |---|---|---|
 | `schema_migrations` | `version` | 已应用的递增迁移版本号与执行时间戳 |
 | `global_settings` | 单行配置 | `latency_min_ms`（默认 20 毫秒）、`latency_max_ms`（默认 100 毫秒）、`token_expire_minutes`（默认 30 分钟）、`token_cleanup_seconds`（默认 300 秒）、`token_max_per_client`（默认 `0` 不限）、`sign_window_seconds`（默认 300 秒）、`sign_nonce_ttl_seconds`（默认 600 秒）、`job_expire_seconds`（默认 600 秒） |
-| `business_methods` | `method` | `x_upt.posts.search`、`x_upt.photos.render`、`x_upt.imgdef.compare` 三行开关状态，初始 `enabled = 0` |
-| `fronts` | `name` | 15 个接入面的 `enabled`（初始 `0`）、`host`（默认 `0.0.0.0`）、`port`（默认建议端口 `16000`–`16008` 与 `16010`–`16015`）、`http2`、`h2c`（仅 `grpc` 默认 `true`）、`expire_minutes`（默认 30 分钟）、`auth_methods_json`、TLS 证书链/私钥/客户端根证书 PEM（`cert_pem`、`key_pem`、`client_ca_pem`）、`ws_max_conn`（默认 1024）、`ws_ping_secs`（默认 30 秒）、`job_workers`（默认 4） |
+| `business_methods` | `method` | `x_upt.posts.search`、`x_upt.photos.render`、`x_upt.imgdef.compare` 三行开关状态（初始 `enabled = 0`）及单接口独立随机时延字段 `latency_enabled`、`latency_min_ms`、`latency_max_ms` |
+| `fronts` | `name` | 15 个接入面的 `enabled`（初始 `0`）、`host`（默认 `0.0.0.0`）、`port`（默认建议端口 `16000`–`16008` 与 `16010`–`16015`）、`http2`、`h2c`（仅 `grpc` 默认 `true`）、`expire_minutes`（默认 30 分钟）、`auth_methods_json`、TLS PEM（`cert_pem`、`key_pem`、`client_ca_pem`）、`ws_max_conn`（默认 1024）、`ws_ping_secs`（默认 30 秒）、`job_workers`（默认 4）及接入面级独立时延字段 `latency_*` |
+| `envelope_products` | `product_id` | 64 项信封业务产品接口（`30000101`–`30000164`）的独立启停开关 `enabled`（初始 `0`）与独立随机时延 `latency_enabled`、`latency_min_ms`、`latency_max_ms` |
 | `images` | `id` | 导入图片唯一 ID、安全单层 `filename`、所属场景 `scene`（`article_cover` \| `avatar` \| `banner`）、`mime`、`width`、`height`、`size`、导入时预计算的 64 位感知哈希 `ahash_u64`、`<data-dir>/images/` 下的存储文件名与创建时间 |
 | `posts` | `id` | 帖子 `id`（`u64`）、作者 `user_id`（`u64`）、`title`、`body` |
 | `apps` | `client_id` | `client_id`（`1`–`64` 字符）、`client_secret`（`8`–`128` 字节）、显示名 `name`、可选 JWT 非对称验签公钥 `rsa_public_pem`、授权方法数组 `methods_json`、`created_at` |
@@ -128,8 +129,9 @@ x-upt version
 |---|---|---|
 | 健康与会话 | `GET /health`、`GET /api/v1/auth/session`、`POST /api/v1/auth/login`、`POST /api/v1/auth/logout` | 服务探活与可选 `--admin-token` 会话登录/登出 |
 | 状态与全局参数 | `GET /api/v1/status`、`GET /api/v1/settings`、`PUT /api/v1/settings` | 汇总 3 个子接口与 15 个接入面的开启状态、`can_enable`、`missing_preconditions`、素材计数及全局延迟/TTL 参数 |
-| 业务子接口开关 | `POST /api/v1/methods/{method}/enable`、`POST /api/v1/methods/{method}/disable` | 前置门控开启或关闭 `x_upt.posts.search`、`x_upt.photos.render`、`x_upt.imgdef.compare`（冲突返回 `409`） |
-| 接入面配置与开关 | `GET /api/v1/fronts`、`PUT /api/v1/fronts/{front}`、`POST /api/v1/fronts/{front}/enable`、`POST /api/v1/fronts/{front}/disable` | 修改接入面 `host:port`、TLS PEM、允许鉴权列表及热绑定/热卸载端口 |
+| 业务子接口开关与时延 | `POST /api/v1/methods/{method}/enable`、`POST /api/v1/methods/{method}/disable`、`PUT /api/v1/methods/{method}/latency` | 前置门控开启/关闭 3 个业务子接口及独立配置单接口随机时延（冲突返回 `409`） |
+| 信封业务产品接口 | `GET /api/v1/envelope-products`、`PUT /api/v1/envelope-products/batch`、`PUT /api/v1/envelope-products/{product_id}` | 查询、单条或按分类批量修改 64 项模拟业务产品接口的独立开关与随机时延 |
+| 接入面配置与开关 | `GET /api/v1/fronts`、`PUT /api/v1/fronts/{front}`、`POST /api/v1/fronts/{front}/enable`、`POST /api/v1/fronts/{front}/disable` | 修改接入面 `host:port`、TLS PEM、允许鉴权列表、接入面级独立时延及热绑定/热卸载端口 |
 | 基准图片库 | `GET /api/v1/images`、`POST /api/v1/images`、`GET /api/v1/images/{id}/raw`、`DELETE /api/v1/images/{id}` | 上传 PNG/JPEG/GIF 场景图片（自动校验尺寸与计算 64 位 `aHash`）、原图预览与受门控保护的删除 |
 | 帖子数据集 | `GET /api/v1/posts`、`POST /api/v1/posts`、`POST /api/v1/posts/import`、`PUT /api/v1/posts/{id}`、`DELETE /api/v1/posts/{id}` | 单条维护或 JSON 数组批量导入帖子记录 |
 | 应用凭据 | `GET /api/v1/apps`、`POST /api/v1/apps`、`PUT /api/v1/apps/{client_id}`、`DELETE /api/v1/apps/{client_id}` | 管理核心接入面调用方凭据、RSA 公钥与方法授权（列表接口脱敏 `client_secret`） |
@@ -184,8 +186,8 @@ x-upt version
 
 ### 6.2 密钥与图片 Base64 强制脱敏规则
 
-1. **URL `query` 脱敏**：查询参数键名（转 ASCII 小写后）属于以下集合时，日志中对应值统一脱敏记为 `***`：`api_key`、`x-api-key`、`access_token`、`authorization`、`secret`、`client_secret`、`image`、`clientid`、`clientsecret`、`password`、`passwd`、`sign`、`params`、`encryptstr`、`appcode`、`corpsecret`、`accesstoken`、`token`、`company_id`。
-2. **`in` 与 `out` 图片 Base64 剥离**：写入日志前递归遍历 `in` 与 `out` JSON，移除所有字符串类型的 `"image"` 字段（比图入参）与 `"base64"` 字段（渲染出参），仅保留 `filename`、`mime`、`size`、`matched`、`distance` 等轻量元数据；GraphQL 请求 `in.query` 中内联的 `image: "..."` 字符串字面量自动重写为空串 `image: ""`（真实网络响应体仍完整返回 Base64 内容）。
+1. **URL `query` 脱敏**：查询参数键名（转 ASCII 小写后）属于以下集合时，日志中对应值统一脱敏记为 `***`：`api_key`、`x-api-key`、`access_token`、`authorization`、`secret`、`appsecret`、`client_secret`、`image`、`clientid`、`clientsecret`、`password`、`passwd`、`sign`、`params`、`encryptstr`、`appcode`、`corpsecret`、`accesstoken`、`token`、`company_id`。
+2. **`in` 与 `out` 图片 Base64 剥离**：写入日志前递归遍历 `in` 与 `out` JSON，移除所有字符串类型的 `"image"`、`"photo"`（人像比对入参）与 `"base64"` 字段（渲染出参），仅保留轻量元数据；GraphQL 请求 `in.query` 中内联的 `image: "..."` 字符串字面量自动重写为空串 `image: ""`（真实网络响应体仍完整返回 Base64 内容）。
 3. **换票响应脱敏**：核心面 `oauth_cc` / `gettoken` 在日志 `out` 中仅记录 `expires_in` 等元数据，不落盘签发的 `access_token` 明文。
 
 ---
@@ -228,5 +230,5 @@ docker run -d --name x-upt \
 
 ## 8. 注意事项
 
-- 模拟上游服务不发起任何出站网络请求或异步 Webhook 回调。
+- 除异步报告类业务产品接口（`30000162`–`30000164`）在调用方显式传入合法 `callbackUrl` 时按需推送模拟回调报文外，模拟上游服务不主动发起其他外部网络请求。
 - 备份或迁移环境时，在服务停止状态下归档整个 `<data-dir>` 目录（含 `x-upt.db` 与 `images/` 子目录）可完整保留全部图片素材、帖子数据、凭据密钥与接口开关状态。

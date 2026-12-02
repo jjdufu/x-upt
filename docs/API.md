@@ -28,7 +28,15 @@
 | `x_upt.photos.render` | `article_cover`、`avatar`、`banner` 三个场景下均至少导入 `1` 张图片 | 禁止删除任一场景下的最后 `1` 张图片 |
 | `x_upt.imgdef.compare` | `images` 表总记录数 `>= 1` | 禁止删除图片库中的最后 `1` 张图片 |
 | 9 个核心业务接入面 | ① `host:port` 未与控制台端口或其他已启用面冲突；② 开启 TLS 时具备有效证书与私钥 PEM；③ 至少已开启 `1` 个业务子接口；④ 除 `auth` 包含 `none` 外，至少存在 `1` 个授权了当前已启用子接口的 `apps` 凭据 | 禁止删除使已启用面失去有效授权凭据的最后一个 `apps` 记录；禁止关闭所有已启用核心面正在依赖的最后一个业务子接口 |
-| 6 个信封协议接入面 | ① `host:port` 无冲突且 TLS 配置完整；② 至少配置 `1` 条合法画像（`envelope_token_*` 须同时包含 `issue` 与 `call` 画像）；③ 画像引用的全部密钥/凭据均存在于 `envelope_secrets` 且符合算法字节长度与格式要求 | 禁止删除已启用信封面正在引用的密钥或清空其有效画像 |
+| 6 个信封协议接入面 | ① `host:port` 无冲突且 TLS 配置完整；② 至少配置 `1` 条启用状态合法画像（`envelope_token_*` 须同时包含 `issue` 与 `call` 画像；`envelope_token_plain` 另支持在至少开启 `1` 项信封业务产品接口且存在至少 `1` 条 `apps` 凭据时直接开启）；③ 画像引用的全部密钥/凭据均存在于 `envelope_secrets` 且符合算法字节长度与格式要求 | 禁止删除已启用信封面正在引用的密钥、清空其有效画像，或在 `envelope_token_plain` 仅依赖业务产品目录运行时关闭最后一项产品接口 |
+
+### 1.3 分级随机人工时延优先级
+
+每个业务子接口、每个信封业务产品接口、每条信封画像以及每个协议接入面均可配置独立的随机时延策略 `LatencyPolicy { enabled, min_ms, max_ms }`（`0 <= min_ms <= max_ms <= 60000` 毫秒）。处理模拟请求时按以下优先级选取生效时延区间并在异步协程内无阻塞休眠（`tokio::time::sleep`）：
+
+1. **单接口 / 单画像独立时延**：当前调用的业务子接口（`business_methods`）、信封业务产品接口（`envelope_products`）或信封画像（`EnvelopeProfileSpec.latency`）开启 `enabled = true` 时优先采用；
+2. **接入面独立时延**：目标接入面（`fronts`）开启 `latency.enabled = true` 时次优先采用；
+3. **全局默认时延**：均未开启独立覆盖时，回退采用 `global_settings` 中的 `latency_min_ms` 与 `latency_max_ms`（默认 `20`–`100` 毫秒）。
 
 ---
 
@@ -47,7 +55,7 @@
 | [soap](#77-soap默认端口-16006) | 核心面 | `16006` | SOAP 1.1 XML | `POST /soap`、`GET /soap`（免鉴权 WSDL） | `basic`（支持叠加 `none`, `api_key`） |
 | [ws](#78-ws默认端口-16007) | 核心面 | `16007` | WebSocket 文本帧 | `GET /ws`、`POST /oauth/token` | `oauth_cc`, `api_key`（支持开启 `none`, `bearer`） |
 | [job](#79-job默认端口-16008) | 核心面 | `16008` | 异步任务提交与轮询 | `POST /jobs`、`GET /jobs/{id}`、`POST /oauth/token` | `oauth_cc`, `api_key`, `basic`, `bearer`, `jwt`, `digest`, `hawk`, `aws_sigv4` |
-| `envelope_token_plain` | 信封面 | `16010` | 换票 + 明文请求响应 | 由该面 `issue` 与 `call` 画像 `path` 定义 | 画像静态凭据换票 + 本面令牌 |
+| `envelope_token_plain` | 信封面 | `16010` | 换票 + 明文请求响应 / 64 项业务产品网关 | `GET /getToken.do`、`POST /route.do`、`POST /zxIcInfoValidate`、`GET /files/reports/*` 及自定义画像 `path` | 应用凭据换票（`token` 请求头）或画像静态凭据换票 |
 | `envelope_token_crypt` | 信封面 | `16011` | 换票 + 密文请求响应 | 由该面 `issue` 与 `call` 画像 `path` 定义 | 画像静态凭据换票 + 本面令牌 + 加解密 |
 | `envelope_sign_plain` | 信封面 | `16012` | 逐请求验签 + 明文载荷 | 由该面 `call` 画像 `path` 定义 | 画像规范化拼串验签 |
 | `envelope_sign_crypt` | 信封面 | `16013` | 逐请求验签 + 密文载荷 | 由该面 `call` 画像 `path` 定义 | 画像验签 + 闭集加解密（含可选 `wrap`） |

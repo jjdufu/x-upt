@@ -1,14 +1,57 @@
-import { isArrayOf, isRecord, requestJson } from "./http";
-import { isFrontStatus, isMethodStatus } from "./status";
+import {
+  isArrayOf,
+  isBoolean,
+  isNumber,
+  isRecord,
+  isString,
+  requestJson,
+} from "./http";
+import { isFrontStatus, isLatencyPolicy, isMethodStatus } from "./status";
 import type {
   BusinessMethodId,
   FrontStatus,
   FrontUpdatePayload,
+  LatencyPolicy,
   MethodStatus,
+  ProductBatchUpdatePayload,
+  ProductCategory,
+  ProductStatus,
+  ProductUpdatePayload,
 } from "./types";
+
+export function isProductCategory(value: unknown): value is ProductCategory {
+  return (
+    value === "vehicle_info" ||
+    value === "insurance_fraud" ||
+    value === "identity_face" ||
+    value === "location_transport" ||
+    value === "enterprise_credit" ||
+    value === "async_report"
+  );
+}
+
+export function isProductStatus(value: unknown): value is ProductStatus {
+  return (
+    isRecord(value) &&
+    isString(value.product_id) &&
+    isString(value.name) &&
+    isProductCategory(value.category) &&
+    isString(value.category_label) &&
+    isString(value.path) &&
+    isBoolean(value.is_async) &&
+    isNumber(value.success_code) &&
+    isBoolean(value.enabled) &&
+    isLatencyPolicy(value.latency) &&
+    isNumber(value.sample_count)
+  );
+}
 
 function isFrontListResponse(value: unknown): value is { items: FrontStatus[] } {
   return isRecord(value) && isArrayOf(value.items, isFrontStatus);
+}
+
+function isProductListResponse(value: unknown): value is { items: ProductStatus[] } {
+  return isRecord(value) && isArrayOf(value.items, isProductStatus);
 }
 
 export function enableMethod(method: BusinessMethodId): Promise<MethodStatus> {
@@ -25,6 +68,41 @@ export function disableMethod(method: BusinessMethodId): Promise<MethodStatus> {
     isMethodStatus,
     { method: "POST" },
   );
+}
+
+export function updateMethodLatency(
+  method: BusinessMethodId,
+  latency: LatencyPolicy,
+): Promise<MethodStatus> {
+  return requestJson(
+    `/api/v1/methods/${encodeURIComponent(method)}/latency`,
+    isMethodStatus,
+    { method: "PUT", body: latency },
+  );
+}
+
+export function fetchEnvelopeProducts(): Promise<{ items: ProductStatus[] }> {
+  return requestJson("/api/v1/envelope-products", isProductListResponse);
+}
+
+export function updateEnvelopeProduct(
+  productId: string,
+  payload: ProductUpdatePayload,
+): Promise<ProductStatus> {
+  return requestJson(
+    `/api/v1/envelope-products/${encodeURIComponent(productId)}`,
+    isProductStatus,
+    { method: "PUT", body: payload },
+  );
+}
+
+export function batchUpdateEnvelopeProducts(
+  payload: ProductBatchUpdatePayload,
+): Promise<{ items: ProductStatus[] }> {
+  return requestJson("/api/v1/envelope-products/batch", isProductListResponse, {
+    method: "PUT",
+    body: payload,
+  });
 }
 
 export function fetchFronts(): Promise<{ items: FrontStatus[] }> {

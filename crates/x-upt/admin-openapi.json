@@ -78,6 +78,42 @@
         }
       }
     },
+    "/api/v1/methods/{method}/latency": {
+      "put": {
+        "operationId": "updateMethodLatency",
+        "summary": "Update independent simulated random latency policy for a business method",
+        "parameters": [{ "name": "method", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Updated method status" } }
+      }
+    },
+    "/api/v1/envelope-products": {
+      "get": {
+        "operationId": "listEnvelopeProducts",
+        "summary": "List all 64 simulated envelope business product interfaces",
+        "responses": { "200": { "description": "Product interface list" } }
+      }
+    },
+    "/api/v1/envelope-products/batch": {
+      "put": {
+        "operationId": "batchUpdateEnvelopeProducts",
+        "summary": "Batch toggle switches or random latency across simulated envelope business products",
+        "responses": {
+          "200": { "description": "Updated product list" },
+          "409": { "description": "Active front depends on enabled product" }
+        }
+      }
+    },
+    "/api/v1/envelope-products/{product_id}": {
+      "put": {
+        "operationId": "updateEnvelopeProduct",
+        "summary": "Update switch and random latency policy for one simulated envelope business product",
+        "parameters": [{ "name": "product_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Updated product status" },
+          "409": { "description": "Active front depends on enabled product" }
+        }
+      }
+    },
     "/api/v1/fronts": {
       "get": {
         "operationId": "listFronts",

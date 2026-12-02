@@ -2,11 +2,15 @@
 
 use axum::Json;
 use axum::extract::{Path, State};
-use x_upt_core::domain::{BusinessMethod, FrontName, GlobalSettings};
+use x_upt_core::domain::{BusinessMethod, FrontName, GlobalSettings, LatencyPolicy};
 use x_upt_core::error::AppError;
 use x_upt_core::preconditions::MethodStatus;
+use x_upt_core::products::ProductStatusView;
 use x_upt_fronts::supervisor::build_tls_acceptor;
-use x_upt_store::dto::{FrontStatusView, FrontUpdatePayload, SystemStatusView};
+use x_upt_store::dto::{
+    FrontStatusView, FrontUpdatePayload, ProductBatchUpdatePayload, ProductUpdatePayload,
+    SystemStatusView,
+};
 
 use crate::state::{AdminState, ApiError};
 
@@ -92,6 +96,60 @@ fn set_method_common(
     let status = state.store().set_method(method, enable)?;
     state.refresh_snapshot()?;
     Ok(Json(status))
+}
+
+/// `PUT /api/v1/methods/{method}/latency` handler.
+///
+/// # Errors
+/// Returns [`ApiError`] on unknown method or invalid latency bounds.
+pub async fn update_method_latency(
+    State(state): State<AdminState>,
+    Path(raw_method): Path<String>,
+    Json(latency): Json<LatencyPolicy>,
+) -> Result<Json<MethodStatus>, ApiError> {
+    let method = BusinessMethod::parse(&raw_method)
+        .ok_or_else(|| AppError::NotFound(format!("未知业务子接口: {raw_method}")))?;
+    let status = state.store().set_method_latency(method, latency)?;
+    state.refresh_snapshot()?;
+    Ok(Json(status))
+}
+
+/// `GET /api/v1/envelope-products` handler.
+///
+/// # Errors
+/// Returns [`ApiError`] on `SQLite` read failure.
+pub async fn list_envelope_products(
+    State(state): State<AdminState>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let items = state.store().list_products()?;
+    Ok(Json(serde_json::json!({ "items": items })))
+}
+
+/// `PUT /api/v1/envelope-products/batch` handler.
+///
+/// # Errors
+/// Returns [`ApiError`] on invalid category, invalid latency bounds, or active front dependency conflict.
+pub async fn batch_update_envelope_products(
+    State(state): State<AdminState>,
+    Json(payload): Json<ProductBatchUpdatePayload>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let items = state.store().batch_update_products(payload)?;
+    state.refresh_snapshot()?;
+    Ok(Json(serde_json::json!({ "items": items })))
+}
+
+/// `PUT /api/v1/envelope-products/{product_id}` handler.
+///
+/// # Errors
+/// Returns [`ApiError`] on unknown ID, invalid latency bounds, or active front dependency conflict.
+pub async fn update_envelope_product(
+    State(state): State<AdminState>,
+    Path(product_id): Path<String>,
+    Json(payload): Json<ProductUpdatePayload>,
+) -> Result<Json<ProductStatusView>, ApiError> {
+    let updated = state.store().update_product(&product_id, payload)?;
+    state.refresh_snapshot()?;
+    Ok(Json(updated))
 }
 
 /// `GET /api/v1/fronts` handler.

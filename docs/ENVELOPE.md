@@ -36,6 +36,8 @@
 | 字段名 | 类型 | 必填 / 条件必填 | 取值范围与说明 |
 |---|---|---|---|
 | `name` | `string` | 必填 | 本接入面内唯一的画像名称 |
+| `enabled` | `bool` | 可选 | 默认 `true`；设为 `false` 时该画像暂停匹配 |
+| `latency` | `object` | 可选 | 单画像独立随机时延策略 `{"enabled": false, "min_ms": 20, "max_ms": 100}` |
 | `kind` | `string` | 必填 | `issue`（仅限两个 `envelope_token_*` 换票面）\| `call`（业务调用画像） |
 | `methods` | `string[]` | 必填 | 允许的 HTTP 方法子集：`["POST"]`、`["GET"]` 或 `["GET", "POST"]` |
 | `path` | `string` | 必填 | 以 `/` 开头的精确请求路径（如 `"/issue"`、`"/call"`） |
@@ -327,7 +329,38 @@ curl -sS -X POST 'http://127.0.0.1:16012/call' \
 
 ---
 
-## 9. 注意事项
+## 9. 64 项真实业务产品接口网关（`envelope_token_plain` 内置目录）
+
+除自定义画像外，`envelope_token_plain`（默认端口 `16010`）原生内置 6 大业务分类共 **64 项真实业务产品接口**（`productId` `30000101`–`30000164`，兼容历史别名 `30000296 -> 30000110` 及异步报告补充查询 `30000302`）。每个产品接口具备独立的启停开关、独立随机时延策略（可通过 WebUI 或 `/api/v1/envelope-products/*` 实时调节），并内置 **50 条模拟真实业务样本** 随机返回。
+
+### 9.1 协议接入流程
+
+1. **获取访问令牌**：`GET /getToken.do?appId=<client_id>&appSecret=<client_secret>`
+   - 校验 `apps` 表凭据后签发本面隔离令牌（默认有效期 30 分钟），返回 `{"code": 2000, "message": null, "token": "tok_..."}`；凭据错误返回 `code = 2001`。
+2. **统一路由调用（62 项产品接口 + `30000302` 补充查询）**：`POST /route.do`
+   - 请求头携带 `token: <token>`，请求体为 JSON `{"productId": "30000105", "accessId": "req_001", "customBody": { ... }}`；
+   - 令牌无效返回 `resultCode = 2002`；目标 `productId` 开关未开启返回 `resultCode = 9960`；开启时按配置的随机时延休眠后从该接口的 50 条真实模拟样本中随机抽取 1 条返回（按接口规范精确返回 `resultCode` `1000` / `1143` / `1174` 及对象、数组、纯字符串或序列化 JSON 字符串形态的 `resultBody`）。
+3. **企业与工商专用入口（2 项产品接口）**：`POST /zxIcInfoValidate`
+   - 承载 `30000155`（企业信息查询）与 `30000156`（工商四要素核验），请求头与响应包裹结构与 `/route.do` 一致。
+4. **异步报告生成、回调与文件下载（`30000162`、`30000163`、`30000164`）**：
+   - 首次调用返回受理成功（`resultCode = 1000`，`resultBody = "请求已受理"`）；
+   - 若 `customBody.callbackUrl` 传入合法的 `http://` 或 `https://` 地址，后台异步协程将在模拟生成完成后向该地址 `POST` 推送包含报告详情与本面 `/files/reports/<transationId>.pdf`（及 `.png`）下载链接的 JSON 结果；
+   - 调用方亦可通过 `POST /route.do`（`productId = "30000302"`，`customBody.sourceAccessId` 或 `sourceTransationId`）主动轮询报告结果，并通过 `GET /files/reports/<filename>` 下载生成的有效 PDF/PNG 报告文件。
+
+### 9.2 6 大业务分类概览
+
+| 分类标识 (`category`) | 中文名称 | 接口数量 | `productId` 范围 |
+|---|---|---|---|
+| `vehicle_info` | 车辆基础与估值 | `17` | `30000101`–`30000117`（含别名 `30000296`） |
+| `insurance_fraud` | 车险核保与反欺诈 | `19` | `30000118`–`30000136` |
+| `identity_face` | 身份与人像核验 | `11` | `30000137`–`30000147` |
+| `location_transport` | 定位轨迹与运政 | `7` | `30000148`–`30000154` |
+| `enterprise_credit` | 企业工商与征信 | `7` | `30000155`–`30000161` |
+| `async_report` | 异步报告与下载 | `3` | `30000162`–`30000164`（配套轮询 `30000302`） |
+
+---
+
+## 10. 注意事项
 
 - 信封密钥通过 `POST /api/v1/envelopes/secrets` 上传或随机生成后，`GET /api/v1/envelopes/secrets` 仅返回密钥名称、类型、SHA-256 指纹与公开材料（公钥 PEM），永不回显对称密钥或私钥原文。
 - 所有十六进制编码字段（`sign_encoding = "hex"`、`crypt_encoding = "hex"`）均严格执行 `hex_case` 大小写比对，大小写不一致直接判为验签或解密失败。

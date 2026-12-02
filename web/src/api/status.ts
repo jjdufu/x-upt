@@ -13,10 +13,20 @@ import type {
   FrontCategory,
   FrontStatus,
   GlobalSettings,
+  LatencyPolicy,
   MethodStatus,
   SystemCounts,
   SystemStatus,
 } from "./types";
+
+export function isLatencyPolicy(value: unknown): value is LatencyPolicy {
+  return (
+    isRecord(value) &&
+    isBoolean(value.enabled) &&
+    isNumber(value.min_ms) &&
+    isNumber(value.max_ms)
+  );
+}
 
 export function isBusinessMethodId(value: unknown): value is BusinessMethodId {
   return (
@@ -61,7 +71,8 @@ export function isMethodStatus(value: unknown): value is MethodStatus {
     isString(value.label) &&
     isBoolean(value.enabled) &&
     isBoolean(value.can_enable) &&
-    isStringArray(value.missing_preconditions)
+    isStringArray(value.missing_preconditions) &&
+    isLatencyPolicy(value.latency)
   );
 }
 
@@ -89,7 +100,8 @@ export function isFrontStatus(value: unknown): value is FrontStatus {
     isNumber(value.job_workers) &&
     isNumber(value.profile_count) &&
     isBoolean(value.can_enable) &&
-    isStringArray(value.missing_preconditions)
+    isStringArray(value.missing_preconditions) &&
+    isLatencyPolicy(value.latency)
   );
 }
 
@@ -106,7 +118,9 @@ export function isSystemCounts(value: unknown): value is SystemCounts {
     isNumber(value.posts) &&
     isNumber(value.apps) &&
     isNumber(value.envelope_secrets) &&
-    isNumber(value.envelope_profiles)
+    isNumber(value.envelope_profiles) &&
+    isNumber(value.envelope_products_enabled) &&
+    isNumber(value.envelope_products_total)
   );
 }
 

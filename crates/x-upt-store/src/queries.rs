@@ -247,11 +247,68 @@ pub(crate) fn load_products_map(
                         min_ms: i64_to_u64(row.get(3)?),
                         max_ms: i64_to_u64(row.get(4)?),
                     },
+                    deleted_builtins: Vec::new(),
+                    custom_samples: Vec::new(),
                 },
             ))
         })
         .map_err(db_err)?;
-    rows.collect::<Result<HashMap<_, _>, _>>().map_err(db_err)
+    let mut map = rows.collect::<Result<HashMap<_, _>, _>>().map_err(db_err)?;
+    attach_product_sample_overrides(conn, &mut map)?;
+    Ok(map)
+}
+
+fn attach_product_sample_overrides(
+    conn: &Connection,
+    map: &mut HashMap<String, ProductStateRecord>,
+) -> Result<(), AppError> {
+    let mut del_stmt = conn
+        .prepare(
+            "SELECT product_id, sample_idx FROM envelope_product_deleted_builtins ORDER BY sample_idx ASC",
+        )
+        .map_err(db_err)?;
+    let del_rows = del_stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+        .map_err(db_err)?;
+    for item in del_rows {
+        let (pid, raw_idx) = item.map_err(db_err)?;
+        if let (Some(rec), Ok(idx)) = (map.get_mut(&pid), usize::try_from(raw_idx)) {
+            rec.deleted_builtins.push(idx);
+        }
+    }
+
+    let mut cust_stmt = conn
+        .prepare(
+            "SELECT id, product_id, result_code, result_body_json, created_at
+             FROM envelope_product_samples ORDER BY created_at ASC, id ASC",
+        )
+        .map_err(db_err)?;
+    let cust_rows = cust_stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i32>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        })
+        .map_err(db_err)?;
+    for item in cust_rows {
+        let (id, pid, result_code, body_str, created_at) = item.map_err(db_err)?;
+        if let Some(rec) = map.get_mut(&pid)
+            && let Ok(result_body) = serde_json::from_str(&body_str)
+        {
+            rec.custom_samples
+                .push(x_upt_core::products::ProductCustomSample {
+                    id,
+                    result_code,
+                    result_body,
+                    created_at,
+                });
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn count_enabled_products(conn: &Connection) -> Result<usize, AppError> {

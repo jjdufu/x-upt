@@ -23,7 +23,7 @@ use x_upt_core::domain::{
 use x_upt_core::error::AppError;
 use x_upt_core::imgs::{ImageMeta, PhotoScene, RuntimeImage};
 use x_upt_core::preconditions::MethodStatus;
-use x_upt_core::products::ProductStatusView;
+use x_upt_core::products::{ProductSampleView, ProductStatusView};
 use x_upt_core::services::{CoreDataset, Post};
 use x_upt_crypto::profile::compile_profiles;
 
@@ -270,6 +270,55 @@ impl Store {
     ) -> Result<Vec<ProductStatusView>, AppError> {
         let mut conn = self.lock_conn();
         ops_products::batch_update_products(&mut conn, payload)
+    }
+
+    /// Lists all active preset and custom samples for `product_id`.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on unknown `product_id` or `SQLite` error.
+    pub fn list_product_samples(
+        &self,
+        product_id: &str,
+        base_url: &str,
+    ) -> Result<Vec<ProductSampleView>, AppError> {
+        let conn = self.lock_conn();
+        ops_products::list_product_samples(&conn, product_id, base_url)
+    }
+
+    /// Appends a custom sample to `product_id`.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on unknown `product_id` or validation failure.
+    pub fn add_product_sample(
+        &self,
+        product_id: &str,
+        payload: dto::ProductSampleCreatePayload,
+    ) -> Result<ProductSampleView, AppError> {
+        let mut conn = self.lock_conn();
+        let now = Utc::now().to_rfc3339();
+        ops_products::add_product_sample(&mut conn, product_id, payload, &now)
+    }
+
+    /// Deletes a built-in or custom sample from `product_id`.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on unknown `product_id`/sample or active dependency conflict.
+    pub fn delete_product_sample(
+        &self,
+        product_id: &str,
+        sample_id: &str,
+    ) -> Result<ProductStatusView, AppError> {
+        let mut conn = self.lock_conn();
+        ops_products::delete_product_sample(&mut conn, product_id, sample_id)
+    }
+
+    /// Restores the default 50 built-in realistic samples for `product_id`.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on unknown `product_id` or `SQLite` error.
+    pub fn reset_product_samples(&self, product_id: &str) -> Result<ProductStatusView, AppError> {
+        let mut conn = self.lock_conn();
+        ops_products::reset_product_samples(&mut conn, product_id)
     }
 
     /// Updates configuration of `front`.

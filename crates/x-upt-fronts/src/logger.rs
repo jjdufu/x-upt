@@ -25,10 +25,14 @@ const LOG_BUF_BYTES: usize = 64 * 1024;
 pub struct LogQuery {
     /// Exact front snake_case filter.
     pub front: Option<String>,
+    /// Exact HTTP/protocol method filter (`GET`, `POST`, `gRPC`, `WS`).
+    pub method: Option<String>,
     /// Status code or prefix filter (e.g. `"200"`, `"4"`).
     pub status: Option<String>,
     /// Substring match on `request_id`.
     pub request_id: Option<String>,
+    /// Case-insensitive full-text keyword match across path, rpc, query, client_id, ip, error, and payloads.
+    pub keyword: Option<String>,
     /// Maximum entries returned (`1`..=`500`).
     pub limit: usize,
 }
@@ -103,16 +107,24 @@ impl AccessLogger {
     pub fn query_recent(&self, q: &LogQuery) -> Vec<LogEntry> {
         let limit = q.limit.clamp(1, RING_CAPACITY);
         let front_f = q.front.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let method_f = q.method.as_deref().map(str::trim).filter(|s| !s.is_empty());
         let status_f = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
         let req_f = q
             .request_id
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty());
+        let kw_lower = q
+            .keyword
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_lowercase);
 
         let ring = self.ring.lock().unwrap_or_else(PoisonError::into_inner);
         ring.iter()
             .filter(|e| front_f.is_none_or(|f| e.front == f))
+            .filter(|e| method_f.is_none_or(|m| e.method.eq_ignore_ascii_case(m)))
             .filter(|e| {
                 status_f.is_none_or(|sf| {
                     let code_s = e.status.to_string();
@@ -120,10 +132,31 @@ impl AccessLogger {
                 })
             })
             .filter(|e| req_f.is_none_or(|rf| e.request_id.contains(rf)))
+            .filter(|e| {
+                kw_lower
+                    .as_deref()
+                    .is_none_or(|kw| entry_matches_keyword(e, kw))
+            })
             .take(limit)
             .cloned()
             .collect()
     }
+}
+
+fn entry_matches_keyword(e: &LogEntry, kw_lower: &str) -> bool {
+    let opt_match = |opt: Option<&str>| opt.is_some_and(|s| s.to_lowercase().contains(kw_lower));
+    e.request_id.to_lowercase().contains(kw_lower)
+        || e.path.to_lowercase().contains(kw_lower)
+        || e.front.to_lowercase().contains(kw_lower)
+        || e.method.to_lowercase().contains(kw_lower)
+        || opt_match(e.rpc.as_deref())
+        || opt_match(e.query.as_deref())
+        || opt_match(e.client_id.as_deref())
+        || opt_match(e.ip.as_deref())
+        || opt_match(e.auth.as_deref())
+        || opt_match(e.error.as_deref())
+        || e.input.to_string().to_lowercase().contains(kw_lower)
+        || e.out.to_string().to_lowercase().contains(kw_lower)
 }
 
 fn run_log_writer(file: File, rx: Receiver<String>) {

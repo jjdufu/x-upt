@@ -111,6 +111,8 @@ mod tests {
                     min_ms: 25,
                     max_ms: 35,
                 },
+                deleted_builtins: Vec::new(),
+                custom_samples: Vec::new(),
             },
         );
         products.insert(
@@ -119,6 +121,8 @@ mod tests {
                 product_id: "30000162".to_string(),
                 enabled: true,
                 latency: LatencyPolicy::default(),
+                deleted_builtins: Vec::new(),
+                custom_samples: Vec::new(),
             },
         );
         let snap = RuntimeSnapshotData {

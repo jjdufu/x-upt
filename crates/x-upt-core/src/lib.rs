@@ -8,6 +8,8 @@ pub mod imgs;
 pub mod logger_types;
 pub mod preconditions;
 pub mod products;
+pub mod products_docs;
+mod products_docs_data;
 mod products_enterprise;
 mod products_identity;
 mod products_vehicle;

@@ -15,7 +15,7 @@ use uuid::Uuid;
 use x_upt_core::domain::secrets_equal;
 use x_upt_core::products::{
     ASYNC_POLL_PRODUCT_ID, SAMPLES_PER_PRODUCT, find_product_spec, generate_product_sample,
-    normalize_custom_body,
+    normalize_custom_body, pick_active_product_sample,
 };
 use x_upt_store::dto::RuntimeSnapshotData;
 
@@ -395,10 +395,25 @@ async fn dispatch_registered_product(
     let lat_ms = simulate_for_custom_latency(snap, ctx.front, item_lat).await;
 
     let t_core = Instant::now();
-    let idx = rand::rng().random_range(0..SAMPLES_PER_PRODUCT);
+    let rand_seed: usize = rand::rng().random_range(0..1_000_000);
     let base_url = front_base_url(snap, ctx);
-    let (code, sample_body) =
-        generate_product_sample(spec, idx, &call.custom_map, &base_url, call.tx_id);
+    let (code, sample_body) = pick_active_product_sample(
+        spec,
+        prod_state,
+        rand_seed,
+        &call.custom_map,
+        &base_url,
+        call.tx_id,
+    )
+    .unwrap_or_else(|| {
+        generate_product_sample(
+            spec,
+            rand_seed % SAMPLES_PER_PRODUCT,
+            &call.custom_map,
+            &base_url,
+            call.tx_id,
+        )
+    });
 
     let out_body = if spec.is_async {
         ctx.sec.async_reports.insert(

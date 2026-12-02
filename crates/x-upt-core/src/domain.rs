@@ -48,9 +48,9 @@ impl BusinessMethod {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::PostsSearch => "帖子检索 (posts.search)",
-            Self::PhotosRender => "图片渲染 (photos.render)",
-            Self::ImgdefCompare => "图片比对 (imgdef.compare)",
+            Self::PostsSearch => "帖子检索",
+            Self::PhotosRender => "场景图片渲染",
+            Self::ImgdefCompare => "图片哈希比对",
         }
     }
 
@@ -247,21 +247,21 @@ impl FrontName {
     #[must_use]
     pub fn protocol_label(self) -> &'static str {
         match self {
-            Self::OauthGateway => "HTTP OAuth Gateway",
-            Self::SignGateway => "HTTP HMAC Form",
+            Self::OauthGateway => "OAuth 2.0 网关",
+            Self::SignGateway => "HMAC 表单签名网关",
             Self::Rest => "REST HTTP/1.1",
             Self::Jsonrpc => "JSON-RPC 2.0",
             Self::Graphql => "GraphQL",
-            Self::Grpc => "gRPC (HTTP/2)",
+            Self::Grpc => "gRPC HTTP/2",
             Self::Soap => "SOAP 1.1 XML",
             Self::Ws => "WebSocket",
-            Self::Job => "Async Job Poll",
-            Self::EnvelopeTokenPlain => "Envelope Token + Plain",
-            Self::EnvelopeTokenCrypt => "Envelope Token + Cipher",
-            Self::EnvelopeSignPlain => "Envelope Sign + Plain",
-            Self::EnvelopeSignCrypt => "Envelope Sign + Cipher",
-            Self::EnvelopeCredPlain => "Envelope Cred + Plain",
-            Self::EnvelopeCredCrypt => "Envelope Cred + Cipher",
+            Self::Job => "异步任务轮询",
+            Self::EnvelopeTokenPlain => "换票信封 · 明文",
+            Self::EnvelopeTokenCrypt => "换票信封 · 密文",
+            Self::EnvelopeSignPlain => "验签信封 · 明文",
+            Self::EnvelopeSignCrypt => "验签信封 · 密文",
+            Self::EnvelopeCredPlain => "凭据信封 · 明文",
+            Self::EnvelopeCredCrypt => "凭据信封 · 密文",
         }
     }
 

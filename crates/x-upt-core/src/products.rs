@@ -94,7 +94,33 @@ pub struct ProductSpec {
     pub success_code: i32,
 }
 
-/// Persisted switch and latency state for a single business product interface.
+/// User-added custom response sample persisted in `SQLite` for a business product interface.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductCustomSample {
+    /// Unique sample identifier (`UUIDv4` hex/string).
+    pub id: String,
+    /// Business `resultCode` returned when this sample is selected.
+    pub result_code: i32,
+    /// Simulated `resultBody` JSON value.
+    pub result_body: Value,
+    /// RFC 3339 creation timestamp.
+    pub created_at: String,
+}
+
+/// Read-only view of one active preset or custom sample returned to the WebUI console.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductSampleView {
+    /// Sample handle (`"builtin:0"`..`"builtin:49"` or `"custom:<id>"`).
+    pub sample_id: String,
+    /// `"builtin"` or `"custom"`.
+    pub source: String,
+    /// Business `resultCode`.
+    pub result_code: i32,
+    /// Simulated `resultBody` JSON value.
+    pub result_body: Value,
+}
+
+/// Persisted switch, latency, and active sample overrides for a single business product interface.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProductStateRecord {
     /// Canonical `productId`.
@@ -103,6 +129,23 @@ pub struct ProductStateRecord {
     pub enabled: bool,
     /// Independent random latency policy for this product interface.
     pub latency: LatencyPolicy,
+    /// Built-in sample indices (`0..50`) hidden/deleted by the operator.
+    #[serde(default)]
+    pub deleted_builtins: Vec<usize>,
+    /// Operator-added custom samples appended to the random pool.
+    #[serde(default)]
+    pub custom_samples: Vec<ProductCustomSample>,
+}
+
+impl ProductStateRecord {
+    /// Total active samples available for random selection (`(50 - deleted_builtins) + custom_samples`).
+    #[must_use]
+    pub fn active_sample_count(&self) -> usize {
+        let builtin_kept = (0..SAMPLES_PER_PRODUCT)
+            .filter(|idx| !self.deleted_builtins.contains(idx))
+            .count();
+        builtin_kept.saturating_add(self.custom_samples.len())
+    }
 }
 
 /// Full status view returned to the WebUI console for one business product interface.
@@ -703,8 +746,79 @@ pub fn to_product_view(
         success_code: spec.success_code,
         enabled: state.is_some_and(|s| s.enabled),
         latency: state.map_or_else(LatencyPolicy::default, |s| s.latency),
-        sample_count: SAMPLES_PER_PRODUCT,
+        sample_count: state.map_or(SAMPLES_PER_PRODUCT, ProductStateRecord::active_sample_count),
     }
+}
+
+/// Builds the full list of active preset + custom samples for WebUI inspection and management.
+#[must_use]
+pub fn build_product_samples_view(
+    spec: &ProductSpec,
+    state: Option<&ProductStateRecord>,
+    base_url: &str,
+) -> Vec<ProductSampleView> {
+    let empty_cb = serde_json::Map::new();
+    let deleted = state.map_or(&[][..], |s| s.deleted_builtins.as_slice());
+    let mut out = Vec::with_capacity(SAMPLES_PER_PRODUCT);
+    for idx in 0..SAMPLES_PER_PRODUCT {
+        if deleted.contains(&idx) {
+            continue;
+        }
+        let tx_demo = format!("tx_preset_{idx:02}");
+        let (code, body) = generate_product_sample(spec, idx, &empty_cb, base_url, &tx_demo);
+        out.push(ProductSampleView {
+            sample_id: format!("builtin:{idx}"),
+            source: "builtin".to_string(),
+            result_code: code,
+            result_body: body,
+        });
+    }
+    if let Some(st) = state {
+        for custom in &st.custom_samples {
+            out.push(ProductSampleView {
+                sample_id: format!("custom:{}", custom.id),
+                source: "custom".to_string(),
+                result_code: custom.result_code,
+                result_body: custom.result_body.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// Picks one sample uniformly using `random_seed` across all active built-in and custom samples for `spec`.
+#[must_use]
+pub fn pick_active_product_sample(
+    spec: &ProductSpec,
+    state: Option<&ProductStateRecord>,
+    random_seed: usize,
+    custom_body: &serde_json::Map<String, Value>,
+    base_url: &str,
+    tx_id: &str,
+) -> Option<(i32, Value)> {
+    let deleted = state.map_or(&[][..], |s| s.deleted_builtins.as_slice());
+    let customs = state.map_or(&[][..], |s| s.custom_samples.as_slice());
+    let active_builtins: Vec<usize> = (0..SAMPLES_PER_PRODUCT)
+        .filter(|i| !deleted.contains(i))
+        .collect();
+    let total = active_builtins.len().saturating_add(customs.len());
+    if total == 0 {
+        return None;
+    }
+    let pick_pos = random_seed % total;
+    if let Some(&builtin_idx) = active_builtins.get(pick_pos) {
+        return Some(generate_product_sample(
+            spec,
+            builtin_idx,
+            custom_body,
+            base_url,
+            tx_id,
+        ));
+    }
+    let custom_pos = pick_pos.saturating_sub(active_builtins.len());
+    customs
+        .get(custom_pos)
+        .map(|c| (c.result_code, c.result_body.clone()))
 }
 
 /// Normalizes `customBody` from either a JSON object or a JSON-serialized string into an object map.

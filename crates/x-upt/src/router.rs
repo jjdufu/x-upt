@@ -1,4 +1,4 @@
-//! Control-plane `axum::Router` wiring all 30 OpenAPI paths (39 operations), security guards, and embedded SPA.
+//! Control-plane `axum::Router` wiring all 34 OpenAPI paths (44 operations), security guards, and embedded SPA.
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -7,14 +7,17 @@ use axum::routing::{delete, get, post, put};
 
 use crate::api_assets::{
     create_app, create_post, delete_app, delete_envelope_secret, delete_image, delete_post,
-    download_contract, get_envelope_profiles, get_front_docs, get_image_raw, get_recent_logs,
-    import_images, import_posts, list_apps, list_envelope_secrets, list_images, list_jobs,
-    list_posts, replace_envelope_profiles, update_app, update_post, upsert_envelope_secret,
+    download_contract, get_envelope_profiles, get_front_docs, get_image_raw, get_product_docs,
+    get_recent_logs, import_images, import_posts, list_apps, list_envelope_secrets, list_images,
+    list_jobs, list_posts, replace_envelope_profiles, update_app, update_post,
+    upsert_envelope_secret,
 };
 use crate::api_control::{
-    batch_update_envelope_products, disable_front, disable_method, enable_front, enable_method,
-    get_health, get_settings, get_system_status, list_envelope_products, list_fronts,
-    update_envelope_product, update_front, update_method_latency, update_settings,
+    batch_update_envelope_products, create_envelope_product_sample, delete_envelope_product_sample,
+    disable_front, disable_method, enable_front, enable_method, get_health, get_settings,
+    get_system_status, list_envelope_product_samples, list_envelope_products, list_fronts,
+    reset_envelope_product_samples, update_envelope_product, update_front, update_method_latency,
+    update_settings,
 };
 use crate::security::{
     admin_auth_guard, get_auth_session, login_admin, logout_admin, origin_and_host_guard,
@@ -46,6 +49,18 @@ pub fn build_admin_router(state: AdminState) -> Router {
             "/api/v1/envelope-products/{product_id}",
             put(update_envelope_product),
         )
+        .route(
+            "/api/v1/envelope-products/{product_id}/samples",
+            get(list_envelope_product_samples).post(create_envelope_product_sample),
+        )
+        .route(
+            "/api/v1/envelope-products/{product_id}/samples/reset",
+            post(reset_envelope_product_samples),
+        )
+        .route(
+            "/api/v1/envelope-products/{product_id}/samples/{sample_id}",
+            delete(delete_envelope_product_sample),
+        )
         .route("/api/v1/fronts", get(list_fronts))
         .route("/api/v1/fronts/{front}", put(update_front))
         .route("/api/v1/fronts/{front}/enable", post(enable_front))
@@ -74,6 +89,7 @@ pub fn build_admin_router(state: AdminState) -> Router {
             get(get_envelope_profiles).put(replace_envelope_profiles),
         )
         .route("/api/v1/docs/fronts", get(get_front_docs))
+        .route("/api/v1/docs/products", get(get_product_docs))
         .route("/api/v1/contracts/{name}", get(download_contract))
         .route("/api/v1/logs/recent", get(get_recent_logs))
         .route("/api/v1/jobs", get(list_jobs))
@@ -248,6 +264,79 @@ mod tests {
             ))?;
         let resp_batch = app.oneshot(req_batch).await?;
         assert_eq!(resp_batch.status(), StatusCode::OK);
+
+        drop(std::fs::remove_dir_all(&dir));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn product_samples_crud_and_embedded_docs_routes_work()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (app, dir) = test_router(None)?;
+
+        let req_docs = Request::builder()
+            .method("GET")
+            .uri("/api/v1/docs/products")
+            .header(header::HOST, "127.0.0.1:18768")
+            .body(axum::body::Body::empty())?;
+        let resp_docs = app.clone().oneshot(req_docs).await?;
+        assert_eq!(resp_docs.status(), StatusCode::OK);
+        let bytes_docs = axum::body::to_bytes(resp_docs.into_body(), 1_048_576).await?;
+        let json_docs: serde_json::Value = serde_json::from_slice(&bytes_docs)?;
+        assert_eq!(
+            json_docs
+                .get("items")
+                .and_then(serde_json::Value::as_array)
+                .map_or(0, Vec::len),
+            64
+        );
+
+        let req_add = Request::builder()
+            .method("POST")
+            .uri("/api/v1/envelope-products/30000105/samples")
+            .header(header::HOST, "127.0.0.1:18768")
+            .header(header::ORIGIN, "http://127.0.0.1:18768")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(axum::body::Body::from(
+                r#"{"result_code":1000,"result_body":{"carName":"测试自定义品牌","vin":"LSV00000000000001"}}"#,
+            ))?;
+        let resp_add = app.clone().oneshot(req_add).await?;
+        assert_eq!(resp_add.status(), StatusCode::OK);
+
+        let req_del = Request::builder()
+            .method("DELETE")
+            .uri("/api/v1/envelope-products/30000105/samples/builtin:0")
+            .header(header::HOST, "127.0.0.1:18768")
+            .header(header::ORIGIN, "http://127.0.0.1:18768")
+            .body(axum::body::Body::empty())?;
+        let resp_del = app.clone().oneshot(req_del).await?;
+        assert_eq!(resp_del.status(), StatusCode::OK);
+
+        let req_list = Request::builder()
+            .method("GET")
+            .uri("/api/v1/envelope-products/30000105/samples")
+            .header(header::HOST, "127.0.0.1:18768")
+            .body(axum::body::Body::empty())?;
+        let resp_list = app.clone().oneshot(req_list).await?;
+        assert_eq!(resp_list.status(), StatusCode::OK);
+        let bytes_list = axum::body::to_bytes(resp_list.into_body(), 524_288).await?;
+        let json_list: serde_json::Value = serde_json::from_slice(&bytes_list)?;
+        assert_eq!(
+            json_list
+                .get("items")
+                .and_then(serde_json::Value::as_array)
+                .map_or(0, Vec::len),
+            50
+        );
+
+        let req_rst = Request::builder()
+            .method("POST")
+            .uri("/api/v1/envelope-products/30000105/samples/reset")
+            .header(header::HOST, "127.0.0.1:18768")
+            .header(header::ORIGIN, "http://127.0.0.1:18768")
+            .body(axum::body::Body::empty())?;
+        let resp_rst = app.oneshot(req_rst).await?;
+        assert_eq!(resp_rst.status(), StatusCode::OK);
 
         drop(std::fs::remove_dir_all(&dir));
         Ok(())

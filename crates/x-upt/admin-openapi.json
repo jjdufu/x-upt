@@ -114,6 +114,42 @@
         }
       }
     },
+    "/api/v1/envelope-products/{product_id}/samples": {
+      "get": {
+        "operationId": "listEnvelopeProductSamples",
+        "summary": "List active preset and custom mock samples for a simulated envelope business product",
+        "parameters": [{ "name": "product_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Sample list" } }
+      },
+      "post": {
+        "operationId": "createEnvelopeProductSample",
+        "summary": "Append a custom mock sample to a simulated envelope business product",
+        "parameters": [{ "name": "product_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Created sample" } }
+      }
+    },
+    "/api/v1/envelope-products/{product_id}/samples/reset": {
+      "post": {
+        "operationId": "resetEnvelopeProductSamples",
+        "summary": "Restore the default 50 realistic preset samples for a simulated envelope business product",
+        "parameters": [{ "name": "product_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Reset product status" } }
+      }
+    },
+    "/api/v1/envelope-products/{product_id}/samples/{sample_id}": {
+      "delete": {
+        "operationId": "deleteEnvelopeProductSample",
+        "summary": "Delete a built-in or custom mock sample from a simulated envelope business product",
+        "parameters": [
+          { "name": "product_id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "sample_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Updated product status" },
+          "409": { "description": "Cannot delete last sample of active product" }
+        }
+      }
+    },
     "/api/v1/fronts": {
       "get": {
         "operationId": "listFronts",
@@ -289,6 +325,13 @@
         "operationId": "getFrontDocs",
         "summary": "Structured upstream API documentation with live port examples",
         "responses": { "200": { "description": "Upstream API docs" } }
+      }
+    },
+    "/api/v1/docs/products": {
+      "get": {
+        "operationId": "getProductDocs",
+        "summary": "Embedded full specification of all 64 simulated envelope business product interfaces",
+        "responses": { "200": { "description": "Product specification list" } }
       }
     },
     "/api/v1/contracts/{name}": {

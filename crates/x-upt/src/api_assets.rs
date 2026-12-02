@@ -10,6 +10,7 @@ use x_upt_core::docs_model::build_front_docs;
 use x_upt_core::domain::{EnvelopeProfileSpec, FrontName, FrontRecord};
 use x_upt_core::error::AppError;
 use x_upt_core::imgs::{ImageMeta, PhotoScene};
+use x_upt_core::products_docs::build_product_docs;
 use x_upt_core::services::Post;
 use x_upt_fronts::contracts::{graphql_sdl, grpc_fds, grpc_proto, soap_wsdl, upstream_openapi};
 use x_upt_fronts::logger::LogQuery;
@@ -66,8 +67,10 @@ pub struct ContractQuery {
 #[derive(Deserialize, Default)]
 pub struct RecentLogsQuery {
     pub front: Option<String>,
+    pub method: Option<String>,
     pub status: Option<String>,
     pub request_id: Option<String>,
+    pub keyword: Option<String>,
     pub limit: Option<usize>,
 }
 
@@ -355,6 +358,20 @@ pub async fn get_front_docs(
     Ok(Json(serde_json::json!({ "items": items })))
 }
 
+/// `GET /api/v1/docs/products` handler returning full embedded specifications of all 64 business products.
+pub async fn get_product_docs(
+    State(state): State<AdminState>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let snap = state.supervisor().runtime().load();
+    let env_front = snap
+        .fronts
+        .get(&FrontName::EnvelopeTokenPlain)
+        .cloned()
+        .unwrap_or_else(|| FrontRecord::default_for(FrontName::EnvelopeTokenPlain));
+    let items = build_product_docs(&env_front, &snap.products);
+    Ok(Json(serde_json::json!({ "items": items })))
+}
+
 /// `GET /api/v1/contracts/{name}` handler.
 pub async fn download_contract(
     State(state): State<AdminState>,
@@ -433,8 +450,10 @@ pub async fn get_recent_logs(
 ) -> Json<serde_json::Value> {
     let items = state.supervisor().logger().query_recent(&LogQuery {
         front: q.front,
+        method: q.method,
         status: q.status,
         request_id: q.request_id,
+        keyword: q.keyword,
         limit: q.limit.unwrap_or(100),
     });
     Json(serde_json::json!({ "items": items }))

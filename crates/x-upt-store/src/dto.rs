@@ -256,6 +256,15 @@ pub struct ProductBatchUpdatePayload {
     pub latency: Option<LatencyPolicy>,
 }
 
+/// Payload for adding a custom sample to a simulated envelope business product (`POST /api/v1/envelope-products/{id}/samples`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct ProductSampleCreatePayload {
+    /// Optional business `resultCode` (defaults to the product's canonical `success_code`).
+    pub result_code: Option<i32>,
+    /// Simulated `resultBody` JSON value.
+    pub result_body: serde_json::Value,
+}
+
 /// Immutable runtime snapshot built from `SQLite` and `<data-dir>/images/` for lock-free request serving.
 #[derive(Debug, Clone, Default)]
 pub struct RuntimeSnapshotData {

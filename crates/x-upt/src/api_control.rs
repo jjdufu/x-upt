@@ -5,11 +5,11 @@ use axum::extract::{Path, State};
 use x_upt_core::domain::{BusinessMethod, FrontName, GlobalSettings, LatencyPolicy};
 use x_upt_core::error::AppError;
 use x_upt_core::preconditions::MethodStatus;
-use x_upt_core::products::ProductStatusView;
+use x_upt_core::products::{ProductSampleView, ProductStatusView};
 use x_upt_fronts::supervisor::build_tls_acceptor;
 use x_upt_store::dto::{
-    FrontStatusView, FrontUpdatePayload, ProductBatchUpdatePayload, ProductUpdatePayload,
-    SystemStatusView,
+    FrontStatusView, FrontUpdatePayload, ProductBatchUpdatePayload, ProductSampleCreatePayload,
+    ProductUpdatePayload, SystemStatusView,
 };
 
 use crate::state::{AdminState, ApiError};
@@ -150,6 +150,74 @@ pub async fn update_envelope_product(
     let updated = state.store().update_product(&product_id, payload)?;
     state.refresh_snapshot()?;
     Ok(Json(updated))
+}
+
+/// `GET /api/v1/envelope-products/{product_id}/samples` handler.
+///
+/// # Errors
+/// Returns [`ApiError`] on unknown `product_id` or `SQLite` read failure.
+pub async fn list_envelope_product_samples(
+    State(state): State<AdminState>,
+    Path(product_id): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let snap = state.supervisor().runtime().load();
+    let base = snap.fronts.get(&FrontName::EnvelopeTokenPlain).map_or_else(
+        || "http://127.0.0.1:16010".to_string(),
+        |f| {
+            let scheme = if f.tls.enabled { "https" } else { "http" };
+            let h = f.host.trim();
+            let host = if h.is_empty() || h == "0.0.0.0" || h == "::" {
+                "127.0.0.1"
+            } else {
+                h
+            };
+            format!("{scheme}://{host}:{}", f.port)
+        },
+    );
+    let items = state.store().list_product_samples(&product_id, &base)?;
+    Ok(Json(serde_json::json!({ "items": items })))
+}
+
+/// `POST /api/v1/envelope-products/{product_id}/samples` handler.
+///
+/// # Errors
+/// Returns [`ApiError`] on unknown `product_id` or validation failure.
+pub async fn create_envelope_product_sample(
+    State(state): State<AdminState>,
+    Path(product_id): Path<String>,
+    Json(payload): Json<ProductSampleCreatePayload>,
+) -> Result<Json<ProductSampleView>, ApiError> {
+    let created = state.store().add_product_sample(&product_id, payload)?;
+    state.refresh_snapshot()?;
+    Ok(Json(created))
+}
+
+/// `DELETE /api/v1/envelope-products/{product_id}/samples/{sample_id}` handler.
+///
+/// # Errors
+/// Returns [`ApiError`] on unknown sample or active product dependency conflict.
+pub async fn delete_envelope_product_sample(
+    State(state): State<AdminState>,
+    Path((product_id, sample_id)): Path<(String, String)>,
+) -> Result<Json<ProductStatusView>, ApiError> {
+    let status = state
+        .store()
+        .delete_product_sample(&product_id, &sample_id)?;
+    state.refresh_snapshot()?;
+    Ok(Json(status))
+}
+
+/// `POST /api/v1/envelope-products/{product_id}/samples/reset` handler.
+///
+/// # Errors
+/// Returns [`ApiError`] on unknown `product_id` or `SQLite` error.
+pub async fn reset_envelope_product_samples(
+    State(state): State<AdminState>,
+    Path(product_id): Path<String>,
+) -> Result<Json<ProductStatusView>, ApiError> {
+    let status = state.store().reset_product_samples(&product_id)?;
+    state.refresh_snapshot()?;
+    Ok(Json(status))
 }
 
 /// `GET /api/v1/fronts` handler.

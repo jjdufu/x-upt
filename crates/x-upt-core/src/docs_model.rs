@@ -349,10 +349,13 @@ fn build_envelope_doc(
             method: method.clone(),
             path: p.path.clone(),
             description: format!(
-                "画像 {} (kind={}, body={}, sign={:?}, crypt={:?}, fail_in={})",
-                p.name, p.kind, p.body_kind, p.sign_alg, p.crypt_alg, p.fail_in
+                "自定义画像 {}（模式：{}，请求体：{}，失败通道：{}）",
+                p.name, p.kind, p.body_kind, p.fail_in
             ),
-            request_example: r#"{"city":"hz"}"#.into(),
+            request_example: r#"{
+  "city": "hz"
+}"#
+            .into(),
             response_example: resp,
             curl_example: format!("curl -X {method} '{base}{}'", p.path),
         });

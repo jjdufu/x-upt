@@ -125,7 +125,46 @@ pub fn init_database(conn: &mut Connection, now_rfc3339: &str) -> Result<(), App
     }
 
     apply_migration_v2(conn, now_rfc3339)?;
+    apply_migration_v3(conn, now_rfc3339)?;
     seed_default_switches(conn)
+}
+
+fn apply_migration_v3(conn: &mut Connection, now_rfc3339: &str) -> Result<(), AppError> {
+    let applied: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = 3)",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(db_err)?;
+    if applied {
+        return Ok(());
+    }
+
+    let tx = conn.transaction().map_err(db_err)?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS envelope_product_deleted_builtins (
+            product_id TEXT NOT NULL,
+            sample_idx INTEGER NOT NULL,
+            PRIMARY KEY (product_id, sample_idx)
+        );
+        CREATE TABLE IF NOT EXISTS envelope_product_samples (
+            id TEXT PRIMARY KEY,
+            product_id TEXT NOT NULL,
+            result_code INTEGER NOT NULL,
+            result_body_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_product_samples_pid
+            ON envelope_product_samples(product_id);",
+    )
+    .map_err(db_err)?;
+    tx.execute(
+        "INSERT INTO schema_migrations (version, name, applied_at) VALUES (3, ?1, ?2)",
+        params!["envelope_product_samples_crud", now_rfc3339],
+    )
+    .map_err(db_err)?;
+    tx.commit().map_err(db_err)
 }
 
 fn apply_migration_v2(conn: &mut Connection, now_rfc3339: &str) -> Result<(), AppError> {

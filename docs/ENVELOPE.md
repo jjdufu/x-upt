@@ -336,10 +336,10 @@ curl -sS -X POST 'http://127.0.0.1:16012/call' \
 ### 9.1 协议接入流程
 
 1. **获取访问令牌**：`GET /getToken.do?appId=<client_id>&appSecret=<client_secret>`
-   - 校验 `apps` 表凭据后签发本面隔离令牌（默认有效期 30 分钟），返回 `{"code": 2000, "message": null, "token": "tok_..."}`；凭据错误返回 `code = 2001`。
+   - 校验 `apps` 表凭据且确认至少开启 1 项产品接口后签发本面隔离令牌（默认有效期 30 分钟），返回 `{"code": 2000, "message": null, "token": "tok_..."}`；凭据错误返回 `code = 2002`，未开启任何产品接口返回 `code = 2003`。
 2. **统一路由调用（62 项产品接口 + `30000302` 补充查询）**：`POST /route.do`
    - 请求头携带 `token: <token>`，请求体为 JSON `{"productId": "30000105", "accessId": "req_001", "customBody": { ... }}`；
-   - 令牌无效返回 `resultCode = 2002`；目标 `productId` 开关未开启返回 `resultCode = 9960`；开启时按配置的随机时延休眠后从该接口的 50 条真实模拟样本中随机抽取 1 条返回（按接口规范精确返回 `resultCode` `1000` / `1143` / `1174` 及对象、数组、纯字符串或序列化 JSON 字符串形态的 `resultBody`）。
+   - 缺少令牌返回 `resultCode = 9953`，令牌无效返回 `resultCode = 9954`；目标 `productId` 开关未开启返回 `resultCode = 9960`；开启时按配置的随机时延休眠后从该接口的 50 条真实模拟样本中随机抽取 1 条返回（按接口规范精确返回 `resultCode` `1000` / `1143` / `1174` 及对象、数组、纯字符串或序列化 JSON 字符串形态的 `resultBody`）。
 3. **企业与工商专用入口（2 项产品接口）**：`POST /zxIcInfoValidate`
    - 承载 `30000155`（企业信息查询）与 `30000156`（工商四要素核验），请求头与响应包裹结构与 `/route.do` 一致。
 4. **异步报告生成、回调与文件下载（`30000162`、`30000163`、`30000164`）**：

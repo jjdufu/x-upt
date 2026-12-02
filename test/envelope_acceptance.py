@@ -531,6 +531,13 @@ def run_assertions(ports: dict[str, int], raw_keys: dict[str, bytes], txt: dict[
         check=False,
     )
     if proc.returncode != 0:
+        proc = subprocess.run(
+            ["openssl", "enc", "-des-cbc", "-K", des_k.hex(), "-iv", des_k.hex(), "-nosalt"],
+            input=b'{"city":"hz"}',
+            capture_output=True,
+            check=False,
+        )
+    if proc.returncode != 0:
         log(False, "cred-crypt-ok", proc.stderr.decode()[:180])
         return
     params_b64 = base64.b64encode(proc.stdout).decode()
@@ -548,6 +555,189 @@ def run_assertions(ports: dict[str, int], raw_keys: dict[str, bytes], txt: dict[
         urllib.parse.urlencode({"username": txt["cred_username"], "params": params_b64}).encode(),
     )
     expect_digest(json.loads(raw), {"city": "hz"}, "cred-crypt-ok")
+
+
+def run_product_gateway_assertions(admin_url: str, port: int) -> None:
+    st_list, prod_list = admin_req(admin_url, "GET", "/api/v1/envelope-products")
+    items = prod_list.get("items") if isinstance(prod_list.get("items"), list) else []
+    log(st_list == 200 and len(items) == 64, "products.catalog.64", f"count={len(items)}")
+
+    app_secret = "prod_gw_secret_123456"
+    st_app, _ = admin_req(
+        admin_url,
+        "POST",
+        "/api/v1/apps",
+        {
+            "client_id": "prod_gw_app",
+            "client_secret": app_secret,
+            "name": "Product Gateway Caller",
+            "methods": ["x_upt.posts.search"],
+        },
+    )
+    log(st_app == 200, "products.app.create", f"status={st_app}")
+
+    st_bad, raw_bad = http(
+        "GET",
+        f"http://127.0.0.1:{port}/getToken.do?appId=prod_gw_app&appSecret=wrong_secret",
+    )
+    bad_tok_obj = json.loads(raw_bad)
+    log(
+        st_bad == 200 and bad_tok_obj.get("code") == 2002,
+        "products.gettoken.bad_secret_2002",
+        json.dumps(bad_tok_obj, ensure_ascii=False),
+    )
+
+    st_no_prod, raw_no_prod = http(
+        "GET",
+        f"http://127.0.0.1:{port}/getToken.do?appId=prod_gw_app&appSecret={app_secret}",
+    )
+    no_prod_obj = json.loads(raw_no_prod)
+    log(
+        st_no_prod == 200 and no_prod_obj.get("code") == 2003,
+        "products.gettoken.no_enabled_product_2003",
+        json.dumps(no_prod_obj, ensure_ascii=False),
+    )
+
+    # Enable 30000101 first so getToken.do issues a token while 30000105 remains disabled
+    admin_req(
+        admin_url,
+        "PUT",
+        "/api/v1/envelope-products/30000101",
+        {"enabled": True, "latency": {"enabled": True, "min_ms": 0, "max_ms": 2}},
+    )
+
+    st_tok, raw_tok = http(
+        "GET",
+        f"http://127.0.0.1:{port}/getToken.do?appId=prod_gw_app&appSecret={app_secret}",
+    )
+    tok_obj = json.loads(raw_tok)
+    gw_token = str(tok_obj.get("token") or "")
+    log(
+        st_tok == 200 and tok_obj.get("code") == 2000 and len(gw_token) > 8,
+        "products.gettoken.ok",
+        f"token_len={len(gw_token)}",
+    )
+
+    # Disabled product switch returns 9960
+    st_off, raw_off = http(
+        "POST",
+        f"http://127.0.0.1:{port}/route.do",
+        {"Content-Type": "application/json", "token": gw_token},
+        json.dumps({"productId": "30000105", "accessId": "acc_off", "customBody": {"license": "京A10001"}}).encode(),
+    )
+    off_obj = json.loads(raw_off)
+    log(
+        st_off == 200 and off_obj.get("resultCode") == 9960,
+        "products.switch.disabled_9960",
+        json.dumps(off_obj, ensure_ascii=False),
+    )
+
+    # Enable 30000105 with fast latency, verify random realistic samples
+    st_en, _ = admin_req(
+        admin_url,
+        "PUT",
+        "/api/v1/envelope-products/30000105",
+        {"enabled": True, "latency": {"enabled": True, "min_ms": 0, "max_ms": 2}},
+    )
+    log(st_en == 200, "products.switch.enable_30000105", f"status={st_en}")
+
+    seen_samples: set[str] = set()
+    for idx in range(15):
+        st_call, raw_call = http(
+            "POST",
+            f"http://127.0.0.1:{port}/route.do",
+            {"Content-Type": "application/json", "token": gw_token},
+            json.dumps(
+                {"productId": "30000105", "accessId": f"acc_{idx}", "customBody": {"license": "京A12080"}}
+            ).encode(),
+        )
+        call_obj = json.loads(raw_call)
+        if st_call == 200 and call_obj.get("resultCode") == 1000:
+            seen_samples.add(json.dumps(call_obj.get("resultBody"), sort_keys=True, ensure_ascii=False))
+    log(
+        len(seen_samples) >= 2,
+        "products.route.random_realistic_samples",
+        f"distinct_in_15_calls={len(seen_samples)}",
+    )
+
+    # Verify per-product custom latency (90..120 ms)
+    admin_req(
+        admin_url,
+        "PUT",
+        "/api/v1/envelope-products/30000105",
+        {"enabled": True, "latency": {"enabled": True, "min_ms": 90, "max_ms": 120}},
+    )
+    t0 = time.monotonic()
+    st_lat, _ = http(
+        "POST",
+        f"http://127.0.0.1:{port}/route.do",
+        {"Content-Type": "application/json", "token": gw_token},
+        json.dumps({"productId": "30000105", "accessId": "acc_lat", "customBody": {}}).encode(),
+    )
+    elapsed_ms = (time.monotonic() - t0) * 1000.0
+    log(
+        st_lat == 200 and elapsed_ms >= 80.0,
+        "products.latency.override",
+        f"elapsed_ms={elapsed_ms:.1f}",
+    )
+
+    # Enterprise /zxIcInfoValidate (30000155) + Async report (30000162 -> 30000302 -> PDF download)
+    admin_req(
+        admin_url,
+        "PUT",
+        "/api/v1/envelope-products/30000155",
+        {"enabled": True, "latency": {"enabled": True, "min_ms": 0, "max_ms": 2}},
+    )
+    st_ent, raw_ent = http(
+        "POST",
+        f"http://127.0.0.1:{port}/zxIcInfoValidate",
+        {"Content-Type": "application/json", "token": gw_token},
+        json.dumps({"productId": "30000155", "accessId": "acc_ent", "customBody": {"key": "科技"}}).encode(),
+    )
+    ent_obj = json.loads(raw_ent)
+    log(
+        st_ent == 200 and ent_obj.get("resultCode") == 1000 and isinstance(ent_obj.get("resultBody"), list),
+        "products.zxIcInfoValidate.ok",
+    )
+
+    admin_req(
+        admin_url,
+        "PUT",
+        "/api/v1/envelope-products/30000162",
+        {"enabled": True, "latency": {"enabled": True, "min_ms": 5, "max_ms": 15}},
+    )
+    st_async, raw_async = http(
+        "POST",
+        f"http://127.0.0.1:{port}/route.do",
+        {"Content-Type": "application/json", "token": gw_token},
+        json.dumps({"productId": "30000162", "accessId": "acc_async_01", "customBody": {"vin": "LSVFA49J232037048"}}).encode(),
+    )
+    async_obj = json.loads(raw_async)
+    tx_id = str(async_obj.get("transationId") or "")
+    time.sleep(0.15)
+    st_poll, raw_poll = http(
+        "POST",
+        f"http://127.0.0.1:{port}/route.do",
+        {"Content-Type": "application/json", "token": gw_token},
+        json.dumps(
+            {
+                "productId": "30000302",
+                "accessId": "acc_poll_01",
+                "customBody": {"sourceAccessId": "acc_async_01", "sourceTransationId": tx_id},
+            }
+        ).encode(),
+    )
+    poll_obj = json.loads(raw_poll)
+    st_pdf, raw_pdf = http("GET", f"http://127.0.0.1:{port}/files/reports/{tx_id}.pdf")
+    log(
+        st_async == 200
+        and st_poll == 200
+        and poll_obj.get("resultCode") == 1000
+        and st_pdf == 200
+        and raw_pdf.startswith(b"%PDF-"),
+        "products.async_report_and_pdf.ok",
+        f"pdf_bytes={len(raw_pdf)}",
+    )
 
 
 def main() -> int:
@@ -587,6 +777,7 @@ def main() -> int:
 
         ports, raw_keys, txt = seed_envelopes(admin_url, args.port_base)
         run_assertions(ports, raw_keys, txt)
+        run_product_gateway_assertions(admin_url, ports["envelope_token_plain"])
     finally:
         if spawned is not None:
             spawned.terminate()

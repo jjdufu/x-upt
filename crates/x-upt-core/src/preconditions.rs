@@ -1,10 +1,12 @@
 //! Precondition evaluation and active-dependency lock guards for business methods and fronts.
 
+use std::collections::HashMap;
+
 use serde::Serialize;
 
 use crate::domain::{
     AppRecord, AuthMethod, BusinessMethod, EnvelopeProfileSpec, FrontName, FrontRecord,
-    MethodsState,
+    LatencyPolicy, MethodsState,
 };
 use crate::error::AppError;
 use crate::imgs::{ImageMeta, PhotoScene};
@@ -55,6 +57,8 @@ pub struct MethodStatus {
     pub can_enable: bool,
     /// Missing precondition descriptions when `can_enable` is `false`.
     pub missing_preconditions: Vec<String>,
+    /// Independent simulated random latency policy for this method.
+    pub latency: LatencyPolicy,
 }
 
 /// Evaluates missing preconditions for enabling `method`.
@@ -95,6 +99,7 @@ pub fn missing_for_method(
 #[must_use]
 pub fn evaluate_methods(
     state: MethodsState,
+    latencies: &HashMap<BusinessMethod, LatencyPolicy>,
     scenes: SceneCounts,
     posts_count: usize,
 ) -> Vec<MethodStatus> {
@@ -108,6 +113,7 @@ pub fn evaluate_methods(
                 enabled: state.get(m),
                 can_enable: missing.is_empty(),
                 missing_preconditions: missing,
+                latency: latencies.get(&m).copied().unwrap_or_default(),
             }
         })
         .collect()
@@ -127,6 +133,8 @@ pub struct FrontEvalInput<'a> {
     pub profiles: &'a [EnvelopeProfileSpec],
     /// Validation errors for envelope profiles/secrets (empty if valid).
     pub envelope_errors: &'a [String],
+    /// Count of enabled simulated envelope business products (`envelope_token_plain`).
+    pub enabled_products_count: usize,
 }
 
 /// Evaluates missing preconditions for enabling `front`.
@@ -216,16 +224,31 @@ fn check_core_front(front: &FrontRecord, ctx: &FrontEvalInput<'_>, missing: &mut
 }
 
 fn check_envelope_front(front: &FrontRecord, ctx: &FrontEvalInput<'_>, missing: &mut Vec<String>) {
+    if front.name == FrontName::EnvelopeTokenPlain && ctx.profiles.is_empty() {
+        if ctx.enabled_products_count == 0 {
+            missing.push(
+                "需先开启至少 1 个信封业务产品接口，或配置 issue 与 call 信封画像".to_string(),
+            );
+        }
+        if ctx.apps.is_empty() {
+            missing.push(
+                "开启信封业务产品接口时需先配置至少 1 个应用凭据（用于 getToken.do）".to_string(),
+            );
+        }
+        return;
+    }
     if ctx.profiles.is_empty() {
         missing.push("需先配置至少 1 条信封画像".to_string());
         return;
     }
     if front.name.is_token_envelope() {
-        let has_issue = ctx.profiles.iter().any(|p| p.kind == "issue");
-        let has_call = ctx.profiles.iter().any(|p| p.kind == "call");
+        let has_issue = ctx.profiles.iter().any(|p| p.enabled && p.kind == "issue");
+        let has_call = ctx.profiles.iter().any(|p| p.enabled && p.kind == "call");
         if !has_issue || !has_call {
-            missing.push("换票信封面须同时配置 issue 与 call 画像".to_string());
+            missing.push("换票信封面须同时开启至少 1 条 issue 与 1 条 call 画像".to_string());
         }
+    } else if !ctx.profiles.iter().any(|p| p.enabled) {
+        missing.push("需至少开启 1 条信封画像".to_string());
     }
     for err in ctx.envelope_errors {
         missing.push(err.clone());

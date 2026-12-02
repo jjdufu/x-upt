@@ -357,6 +357,9 @@ fn build_envelope_doc(
             curl_example: format!("curl -X {method} '{base}{}'", p.path),
         });
     }
+    if f.name == FrontName::EnvelopeTokenPlain {
+        append_product_gateway_docs(&mut endpoints, base);
+    }
     FrontDocView {
         name: f.name.as_str().to_string(),
         category: "envelope",
@@ -364,9 +367,43 @@ fn build_envelope_doc(
         host: f.host.clone(),
         port: f.port,
         enabled: f.enabled,
-        summary: "按槽位提取参数、验签/换票/验凭据并按画像执行加解密，返回确定性 digest 结构"
-            .into(),
-        auth_notes: format!("已配置 {} 条信封画像", profiles.len()),
+        summary: if f.name == FrontName::EnvelopeTokenPlain {
+            "支持 64 项真实业务产品接口模拟（getToken.do + route.do / zxIcInfoValidate，每接口 50 条随机样本）及自定义换票信封画像".into()
+        } else {
+            "按槽位提取参数、验签/换票/验凭据并按画像执行加解密，返回信封响应".into()
+        },
+        auth_notes: format!(
+            "已配置 {} 条自定义信封画像；内置 64 项产品网关目录",
+            profiles.len()
+        ),
         endpoints,
     }
+}
+
+fn append_product_gateway_docs(endpoints: &mut Vec<EndpointDoc>, base: &str) {
+    endpoints.push(EndpointDoc {
+        method: "GET".into(),
+        path: "/getToken.do".into(),
+        description: "业务产品网关换票接口（校验 appId 与 appSecret，返回有效期 30 分钟 token）"
+            .into(),
+        request_example: "appId=demo_client&appSecret=<SECRET>".into(),
+        response_example: r#"{"code":2000,"message":null,"token":"tok_..."}"#.into(),
+        curl_example: format!("curl '{base}/getToken.do?appId=demo_client&appSecret=<SECRET>'"),
+    });
+    endpoints.push(EndpointDoc {
+        method: "POST".into(),
+        path: "/route.do".into(),
+        description: "62 项业务产品统一路由入口（按 productId 30000101..30000164 分流，每接口 50 条模拟真实数据随机返回；支持 30000302 异步报告补充查询）".into(),
+        request_example: r#"{"productId":"30000105","accessId":"req_001","customBody":{"license":"京A12080"}}"#.into(),
+        response_example: r#"{"resultCode":1000,"resultBody":{"carName":"比亚迪牌","plate":"京A12080","usage":"非营运"},"accessId":"req_001","transationId":"..."}"#.into(),
+        curl_example: format!(r#"curl -X POST '{base}/route.do' -H 'token: <TOKEN>' -H 'Content-Type: application/json' -d '{{"productId":"30000105","accessId":"req_001","customBody":{{"license":"京A12080"}}}}'"#),
+    });
+    endpoints.push(EndpointDoc {
+        method: "POST".into(),
+        path: "/zxIcInfoValidate".into(),
+        description: "企业信息查询（30000155）与工商四要素核验（30000156）专用路由入口".into(),
+        request_example: r#"{"productId":"30000155","accessId":"req_002","customBody":{"key":"北京华辰智联科技有限公司"}}"#.into(),
+        response_example: r#"{"resultCode":1000,"resultBody":[{"ENTNAME":"北京华辰智联科技有限公司","ENTSTATUS":"在营（开业）"}],"accessId":"req_002","transationId":"..."}"#.into(),
+        curl_example: format!(r#"curl -X POST '{base}/zxIcInfoValidate' -H 'token: <TOKEN>' -H 'Content-Type: application/json' -d '{{"productId":"30000155","accessId":"req_002","customBody":{{"key":"北京华辰智联科技有限公司"}}}}'"#),
+    });
 }

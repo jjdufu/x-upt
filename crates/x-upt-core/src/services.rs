@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 
 use crate::domain::{
-    AuthedApp, METHOD_IMGDEF_COMPARE, METHOD_PHOTOS_RENDER, METHOD_POSTS_SEARCH, MethodsState,
-    is_known_method,
+    AuthedApp, BusinessMethod, LatencyPolicy, METHOD_IMGDEF_COMPARE, METHOD_PHOTOS_RENDER,
+    METHOD_POSTS_SEARCH, MethodsState, is_known_method,
 };
 use crate::error::{CoreError, CoreErrorKind};
 use crate::imgs::{
@@ -151,6 +151,8 @@ pub struct ImgdefResponse {
 pub struct CoreDataset {
     /// Enabled method switches.
     pub methods: MethodsState,
+    /// Per-method simulated random latency overrides.
+    pub method_latencies: HashMap<BusinessMethod, LatencyPolicy>,
     /// All imported posts.
     pub posts: Vec<Post>,
     /// Imported images grouped and sorted by `(filename, id)` per scene.
@@ -186,6 +188,13 @@ impl Call {
 }
 
 impl CoreDataset {
+    /// Looks up the independent [`LatencyPolicy`] configured for `method`, if any.
+    #[must_use]
+    pub fn method_latency(&self, method: &str) -> Option<LatencyPolicy> {
+        let parsed = BusinessMethod::parse(method)?;
+        self.method_latencies.get(&parsed).copied()
+    }
+
     /// Executes a deterministic business method call against the current snapshot.
     ///
     /// # Errors

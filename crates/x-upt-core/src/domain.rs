@@ -491,6 +491,38 @@ pub struct FrontTlsConfig {
     pub client_ca_pem: Option<String>,
 }
 
+/// Maximum simulated random latency in milliseconds (`60_000` ms = 60 seconds).
+pub const MAX_LATENCY_MS: u64 = 60_000;
+
+/// Per-interface or per-front simulated random latency override policy.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LatencyPolicy {
+    /// Whether independent random latency override is active for this target.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Minimum simulated latency in milliseconds (`0`..=`60000`).
+    #[serde(default)]
+    pub min_ms: u64,
+    /// Maximum simulated latency in milliseconds (`min_ms`..=`60000`).
+    #[serde(default)]
+    pub max_ms: u64,
+}
+
+impl LatencyPolicy {
+    /// Validates that `min_ms <= max_ms <= 60_000`.
+    ///
+    /// # Errors
+    /// Returns [`crate::error::AppError::InvalidInput`] if bounds are invalid.
+    pub fn validate(self) -> Result<(), crate::error::AppError> {
+        if self.min_ms > self.max_ms || self.max_ms > MAX_LATENCY_MS {
+            return Err(crate::error::AppError::InvalidInput(
+                "模拟随机延迟区间须满足 0 <= min_ms <= max_ms <= 60000".to_string(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Protocol listener configuration for a single upstream front.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FrontProtocolFlags {
@@ -525,6 +557,9 @@ pub struct FrontRecord {
     pub ws_ping_secs: u64,
     /// Async worker task count (`job` front).
     pub job_workers: usize,
+    /// Optional per-front simulated random latency override.
+    #[serde(default)]
+    pub latency: LatencyPolicy,
 }
 
 impl FrontRecord {
@@ -547,6 +582,7 @@ impl FrontRecord {
             ws_max_conn: 1024,
             ws_ping_secs: 30,
             job_workers: 4,
+            latency: LatencyPolicy::default(),
         }
     }
 
@@ -938,4 +974,14 @@ pub struct EnvelopeProfileSpec {
     /// Optional response encryption override (`none` for plaintext response).
     #[serde(default)]
     pub response_crypt_alg: Option<String>,
+    /// Whether this envelope profile endpoint is enabled (defaults to `true`).
+    #[serde(default = "default_profile_enabled")]
+    pub enabled: bool,
+    /// Optional per-profile random latency override.
+    #[serde(default)]
+    pub latency: LatencyPolicy,
+}
+
+const fn default_profile_enabled() -> bool {
+    true
 }

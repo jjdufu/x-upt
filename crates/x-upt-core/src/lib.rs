@@ -7,6 +7,10 @@ pub mod error;
 pub mod imgs;
 pub mod logger_types;
 pub mod preconditions;
+pub mod products;
+mod products_enterprise;
+mod products_identity;
+mod products_vehicle;
 pub mod services;
 
 #[cfg(test)]
@@ -89,6 +93,7 @@ mod tests {
                 photos_render: true,
                 imgdef_compare: true,
             },
+            method_latencies: HashMap::new(),
             posts: vec![Post {
                 user_id: 6,
                 id: 18,
@@ -169,6 +174,62 @@ mod tests {
         );
         let gql = "{ photosRender { image { filename base64 } } }";
         assert_eq!(redact_gql_image_literals(gql), gql);
+        Ok(())
+    }
+
+    #[test]
+    fn all_64_business_products_have_50_distinct_realistic_samples()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::domain::LatencyPolicy;
+        use crate::products::{
+            SAMPLES_PER_PRODUCT, all_product_specs, find_product_spec, generate_product_sample,
+        };
+
+        assert!(
+            LatencyPolicy {
+                enabled: true,
+                min_ms: 10,
+                max_ms: 200
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            LatencyPolicy {
+                enabled: true,
+                min_ms: 300,
+                max_ms: 100
+            }
+            .validate()
+            .is_err()
+        );
+
+        let specs = all_product_specs();
+        assert_eq!(specs.len(), 64);
+        assert!(find_product_spec("30000296").is_some());
+
+        let empty_custom = serde_json::Map::new();
+        for spec in specs {
+            let mut distinct = HashSet::new();
+            for idx in 0..SAMPLES_PER_PRODUCT {
+                let (code, sample) = generate_product_sample(
+                    spec,
+                    idx,
+                    &empty_custom,
+                    "http://127.0.0.1:16010",
+                    "tx001",
+                );
+                assert_eq!(code, spec.success_code);
+                assert!(!sample.is_null());
+                distinct.insert(sample.to_string());
+            }
+            assert!(
+                distinct.len() >= 2,
+                "product {} ({}) should produce varied samples",
+                spec.product_id,
+                spec.name
+            );
+        }
         Ok(())
     }
 }

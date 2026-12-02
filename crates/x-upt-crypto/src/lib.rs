@@ -113,6 +113,8 @@ mod tests {
                 response_body_kind: None,
                 response_encoding: None,
                 response_crypt_alg: None,
+                enabled: true,
+                latency: x_upt_core::domain::LatencyPolicy::default(),
             },
             EnvelopeProfileSpec {
                 name: "call".into(),
@@ -168,6 +170,8 @@ mod tests {
                 response_body_kind: None,
                 response_encoding: None,
                 response_crypt_alg: None,
+                enabled: true,
+                latency: x_upt_core::domain::LatencyPolicy::default(),
             },
         ];
 
@@ -288,6 +292,8 @@ mod tests {
             response_body_kind: None,
             response_encoding: None,
             response_crypt_alg: None,
+            enabled: true,
+            latency: x_upt_core::domain::LatencyPolicy::default(),
         };
         let compiled = compile_profiles(FrontName::EnvelopeSignPlain, &[spec], &secrets)?;
         let prof = compiled.first().ok_or("empty")?;

@@ -147,6 +147,7 @@ pub fn redact_query(raw: Option<&str>) -> Option<String> {
                 | "appcode"
                 | "corpsecret"
                 | "accesstoken"
+                | "appsecret"
                 | "token"
                 | "company_id"
         ) {
@@ -169,6 +170,9 @@ pub fn omit_logged_images(value: &mut serde_json::Value) {
             }
             if matches!(map.get("image"), Some(serde_json::Value::String(_))) {
                 map.remove("image");
+            }
+            if matches!(map.get("photo"), Some(serde_json::Value::String(_))) {
+                map.remove("photo");
             }
             if let Some(serde_json::Value::String(query)) = map.get("query").cloned() {
                 let redacted = redact_gql_image_literals(&query);

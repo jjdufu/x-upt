@@ -78,11 +78,17 @@ pub fn digest_of(biz: &[(String, SlotValue)]) -> String {
     hex::encode(Sha256::digest(biz_object(biz).canonical().as_bytes()))
 }
 
+#[derive(Debug)]
+struct TokenInner {
+    entries: HashMap<String, Instant>,
+    last_sweep: Instant,
+}
+
 /// Front-isolated token store for `envelope_token_plain` and `envelope_token_crypt`.
 #[derive(Clone, Debug)]
 pub struct EnvelopeTokenStore {
     expire: Duration,
-    inner: Arc<Mutex<HashMap<String, Instant>>>,
+    inner: Arc<Mutex<TokenInner>>,
 }
 
 impl EnvelopeTokenStore {
@@ -91,7 +97,10 @@ impl EnvelopeTokenStore {
     pub fn new(expire_minutes: u64) -> Self {
         Self {
             expire: Duration::from_secs(expire_minutes.saturating_mul(60).max(1)),
-            inner: Arc::new(Mutex::new(HashMap::new())),
+            inner: Arc::new(Mutex::new(TokenInner {
+                entries: HashMap::new(),
+                last_sweep: Instant::now(),
+            })),
         }
     }
 
@@ -103,8 +112,11 @@ impl EnvelopeTokenStore {
         let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
         let now = Instant::now();
         let mut guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        guard.retain(|_, exp| *exp > now);
-        guard.insert(token.clone(), now + self.expire);
+        if guard.last_sweep.elapsed() >= Duration::from_secs(5) {
+            guard.entries.retain(|_, exp| *exp > now);
+            guard.last_sweep = now;
+        }
+        guard.entries.insert(token.clone(), now + self.expire);
         (token, self.expire.as_secs())
     }
 
@@ -113,8 +125,18 @@ impl EnvelopeTokenStore {
     pub fn contains(&self, token: &str) -> bool {
         let now = Instant::now();
         let mut guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        guard.retain(|_, exp| *exp > now);
-        guard.contains_key(token)
+        if guard.last_sweep.elapsed() >= Duration::from_secs(5) {
+            guard.entries.retain(|_, exp| *exp > now);
+            guard.last_sweep = now;
+        }
+        match guard.entries.get(token).copied() {
+            Some(exp) if exp > now => true,
+            Some(_) => {
+                guard.entries.remove(token);
+                false
+            }
+            None => false,
+        }
     }
 }
 
@@ -151,11 +173,23 @@ pub struct DriveCtx<'a> {
     pub sign_window_seconds: u64,
 }
 
+/// Finds an enabled compiled [`Profile`] matching `path` and HTTP `method`.
+#[must_use]
+pub fn match_profile<'a>(profiles: &'a [Profile], method: &str, path: &str) -> Option<&'a Profile> {
+    profiles
+        .iter()
+        .find(|p| p.enabled && p.path == path && p.allows(method))
+}
+
 /// Executes the synchronous envelope verification, decryption, mock generation, and sealing pipeline.
 #[must_use]
 pub fn drive(ctx: &DriveCtx<'_>, req: &Incoming) -> PipeOut {
     let auth = Profile::auth_label(ctx.front);
-    let path_hits: Vec<&Profile> = ctx.profiles.iter().filter(|p| p.path == req.path).collect();
+    let path_hits: Vec<&Profile> = ctx
+        .profiles
+        .iter()
+        .filter(|p| p.enabled && p.path == req.path)
+        .collect();
     if path_hits.is_empty() {
         return plain(404, "not found", auth);
     }

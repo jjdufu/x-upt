@@ -4,7 +4,9 @@ use std::collections::{HashMap, HashSet};
 
 use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey};
 use rsa::{PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey};
-use x_upt_core::domain::{EnvelopeFieldDto, EnvelopeProfileSpec, EnvelopeSecretRecord, FrontName};
+use x_upt_core::domain::{
+    EnvelopeFieldDto, EnvelopeProfileSpec, EnvelopeSecretRecord, FrontName, LatencyPolicy,
+};
 
 use crate::table::Role;
 
@@ -310,6 +312,10 @@ pub struct Profile {
     pub response_crypt: Option<CryptAlg>,
     /// Working IV populated per request/response.
     pub fixed_iv: Option<Vec<u8>>,
+    /// Whether this profile endpoint switch is enabled.
+    pub enabled: bool,
+    /// Per-profile simulated random latency policy.
+    pub latency: LatencyPolicy,
 }
 
 impl Profile {
@@ -561,6 +567,9 @@ fn compile_one(
     store: &HashMap<String, EnvelopeSecretRecord>,
 ) -> Result<Profile, String> {
     let base = parse_base(front, raw)?;
+    raw.latency
+        .validate()
+        .map_err(|e| format!("{}: {e}", base.ctx))?;
     let meta = parse_crypto_meta(&base.ctx, raw)?;
     let key = resolve_bytes(store, raw.key.as_deref(), &base.ctx, "key")?;
     let sign_key = resolve_bytes(store, raw.sign_key.as_deref(), &base.ctx, "sign_key")?;
@@ -625,6 +634,8 @@ fn compile_one(
         response_encoding,
         response_crypt: meta.response_crypt,
         fixed_iv: None,
+        enabled: raw.enabled,
+        latency: raw.latency,
     })
 }
 

@@ -13,7 +13,7 @@ use x_upt_core::logger_types::LogEvent;
 use x_upt_core::services::Call;
 
 use crate::logger::{AccessLogger, LogOutcome, ReqMeta, build_log_entry};
-use crate::snapshot::{SharedRuntime, simulate_latency};
+use crate::snapshot::{SharedRuntime, simulate_for_method};
 
 const MAX_JOBS: usize = 2000;
 
@@ -287,7 +287,7 @@ async fn execute_claimed_job(
         ));
         return;
     }
-    let lat_ms = simulate_latency(&snap.settings).await;
+    let lat_ms = simulate_for_method(snap, FrontName::Job, Some(&job.method)).await;
     let t_core = Instant::now();
     let res = snap.dataset.dispatch(Call {
         client_id: job.client_id.clone(),

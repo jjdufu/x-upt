@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use axum::response::{IntoResponse, Response};
 use chrono::{Duration as ChronoDuration, Utc};
@@ -15,12 +16,28 @@ use x_upt_crypto::http_auth::parse_basic;
 use x_upt_crypto::nonce::NonceStore;
 use x_upt_crypto::pipeline::EnvelopeTokenStore;
 
+use crate::envelope_products::AsyncReportStore;
 use crate::snapshot::SharedRuntime;
+
+#[derive(Debug)]
+struct BucketInner {
+    map: HashMap<String, TokenEntry>,
+    last_sweep: Instant,
+}
+
+impl Default for BucketInner {
+    fn default() -> Self {
+        Self {
+            map: HashMap::new(),
+            last_sweep: Instant::now(),
+        }
+    }
+}
 
 /// Per-front OAuth 2.0 / `gettoken` token bucket.
 #[derive(Debug, Default)]
 pub struct TokenBucket {
-    entries: Mutex<HashMap<String, TokenEntry>>,
+    entries: Mutex<BucketInner>,
 }
 
 impl TokenBucket {
@@ -39,11 +56,15 @@ impl TokenBucket {
         let expires_at = now + ChronoDuration::seconds(ttl_i64);
         let token = format!("tok_{}", Uuid::new_v4().simple());
 
-        let mut map = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
-        map.retain(|_, v| v.expires_at > now);
+        let mut guard = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.last_sweep.elapsed() >= Duration::from_secs(5) || max_per_client > 0 {
+            guard.map.retain(|_, v| v.expires_at > now);
+            guard.last_sweep = Instant::now();
+        }
         if max_per_client > 0 {
             let cap = usize::try_from(max_per_client).unwrap_or(usize::MAX);
-            let mut client_tokens: Vec<(String, chrono::DateTime<Utc>)> = map
+            let mut client_tokens: Vec<(String, chrono::DateTime<Utc>)> = guard
+                .map
                 .iter()
                 .filter(|(_, v)| v.client_id == client_id)
                 .map(|(k, v)| (k.clone(), v.expires_at))
@@ -53,11 +74,11 @@ impl TokenBucket {
                 let Some((oldest, _)) = client_tokens.first().cloned() else {
                     break;
                 };
-                map.remove(&oldest);
+                guard.map.remove(&oldest);
                 client_tokens.remove(0);
             }
         }
-        map.insert(
+        guard.map.insert(
             token.clone(),
             TokenEntry {
                 client_id: client_id.to_string(),
@@ -72,15 +93,15 @@ impl TokenBucket {
     #[must_use]
     pub fn verify(&self, token: &str) -> Option<AuthedApp> {
         let now = Utc::now();
-        let mut map = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(entry) = map.get(token) {
+        let mut guard = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(entry) = guard.map.get(token) {
             if entry.expires_at > now {
                 return Some(AuthedApp {
                     client_id: entry.client_id.clone(),
                     methods: entry.methods.clone(),
                 });
             }
-            map.remove(token);
+            guard.map.remove(token);
         }
         None
     }
@@ -99,6 +120,8 @@ pub struct FrontSecurityState {
     pub hawk_nonces: Arc<NonceStore>,
     /// `sign_gateway` and `envelope_*` replay nonce store.
     pub sign_nonces: Arc<NonceStore>,
+    /// Cached asynchronous vehicle insurance reports (`envelope_token_plain`).
+    pub async_reports: Arc<AsyncReportStore>,
 }
 
 impl FrontSecurityState {
@@ -111,6 +134,7 @@ impl FrontSecurityState {
             digest_nonces: Arc::new(NonceStore::new(nonce_ttl_seconds)),
             hawk_nonces: Arc::new(NonceStore::new(nonce_ttl_seconds)),
             sign_nonces: Arc::new(NonceStore::new(nonce_ttl_seconds)),
+            async_reports: Arc::new(AsyncReportStore::default()),
         }
     }
 }

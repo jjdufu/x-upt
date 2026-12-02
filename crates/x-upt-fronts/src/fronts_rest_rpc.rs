@@ -17,7 +17,7 @@ use x_upt_crypto::http_auth::AuthError;
 use crate::fronts_gateway::oauth_token_ep;
 use crate::http_guard::{FrontCtx, VerifiedCaller, attach_std_headers, verify_http_request};
 use crate::logger::{LogOutcome, ReqMeta, build_log_entry};
-use crate::snapshot::simulate_latency;
+use crate::snapshot::simulate_for_method;
 
 /// Builds the `rest` front `axum::Router`.
 pub fn build_rest_router(ctx: FrontCtx) -> Router {
@@ -421,7 +421,7 @@ async fn dispatch_rest_biz(
     biz_method: &str,
     biz: serde_json::Value,
 ) -> Response {
-    let lat_ms = simulate_latency(&snap.settings).await;
+    let lat_ms = simulate_for_method(snap, ctx.front, Some(biz_method)).await;
     let t_core = Instant::now();
     let res = snap.dataset.dispatch(Call::from_app(
         &caller.app,
@@ -672,7 +672,11 @@ async fn jsonrpc_ep(
         }
     };
 
-    let lat_ms = simulate_latency(&snap.settings).await;
+    let rpc_hint = raw_val
+        .get("method")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| raw_val.as_array()?.first()?.get("method")?.as_str());
+    let lat_ms = simulate_for_method(&snap, ctx.front, rpc_hint).await;
     let t_core = Instant::now();
     let (status, out_val, rpc_name) = execute_jsonrpc_value(&snap, &caller.app, &raw_val, &req_id);
     let core_ms = u64::try_from(t_core.elapsed().as_millis()).unwrap_or(0);

@@ -518,7 +518,7 @@ fn verify_active_core_apps(conn: &Connection) -> Result<(), AppError> {
     let has_valid = apps
         .iter()
         .any(|a| a.methods.iter().any(|m| methods.is_enabled(m)));
-    let broken: Vec<String> = fronts
+    let mut broken: Vec<String> = fronts
         .iter()
         .filter(|f: &&FrontRecord| {
             f.enabled
@@ -528,6 +528,19 @@ fn verify_active_core_apps(conn: &Connection) -> Result<(), AppError> {
         })
         .map(|f| f.name.as_str().to_string())
         .collect();
+    if apps.is_empty()
+        && fronts
+            .iter()
+            .any(|f| f.name == FrontName::EnvelopeTokenPlain && f.enabled)
+    {
+        let profiles = crate::queries::load_profiles_map(conn)?;
+        let has_custom = profiles
+            .get(&FrontName::EnvelopeTokenPlain)
+            .is_some_and(|v| !v.is_empty());
+        if !has_custom {
+            broken.push("envelope_token_plain".to_string());
+        }
+    }
     if broken.is_empty() {
         Ok(())
     } else {

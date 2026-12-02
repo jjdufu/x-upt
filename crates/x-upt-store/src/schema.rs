@@ -3,6 +3,7 @@
 use rusqlite::{Connection, params};
 use x_upt_core::domain::{BusinessMethod, FrontName, FrontRecord, GlobalSettings};
 use x_upt_core::error::AppError;
+use x_upt_core::products::all_product_specs;
 
 const MIGRATION_V1_SQL: &str = r"
 CREATE TABLE IF NOT EXISTS global_settings (
@@ -123,7 +124,96 @@ pub fn init_database(conn: &mut Connection, now_rfc3339: &str) -> Result<(), App
         tx.commit().map_err(db_err)?;
     }
 
+    apply_migration_v2(conn, now_rfc3339)?;
     seed_default_switches(conn)
+}
+
+fn apply_migration_v2(conn: &mut Connection, now_rfc3339: &str) -> Result<(), AppError> {
+    let applied: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = 2)",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(db_err)?;
+    if applied {
+        return Ok(());
+    }
+
+    let tx = conn.transaction().map_err(db_err)?;
+    ensure_column(
+        &tx,
+        "business_methods",
+        "latency_enabled",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    ensure_column(
+        &tx,
+        "business_methods",
+        "latency_min_ms",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    ensure_column(
+        &tx,
+        "business_methods",
+        "latency_max_ms",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    ensure_column(
+        &tx,
+        "fronts",
+        "latency_enabled",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    ensure_column(
+        &tx,
+        "fronts",
+        "latency_min_ms",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    ensure_column(
+        &tx,
+        "fronts",
+        "latency_max_ms",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS envelope_products (
+            product_id TEXT PRIMARY KEY,
+            enabled INTEGER NOT NULL DEFAULT 0,
+            latency_enabled INTEGER NOT NULL DEFAULT 0,
+            latency_min_ms INTEGER NOT NULL DEFAULT 0,
+            latency_max_ms INTEGER NOT NULL DEFAULT 0
+        );",
+    )
+    .map_err(db_err)?;
+
+    tx.execute(
+        "INSERT INTO schema_migrations (version, name, applied_at) VALUES (2, ?1, ?2)",
+        params!["per_interface_latency_and_envelope_products", now_rfc3339],
+    )
+    .map_err(db_err)?;
+    tx.commit().map_err(db_err)
+}
+
+fn ensure_column(conn: &Connection, table: &str, col: &str, col_def: &str) -> Result<(), AppError> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(db_err)?;
+    let cols = stmt
+        .query_map([], |r| r.get::<_, String>(1))
+        .map_err(db_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(db_err)?;
+    if !cols.iter().any(|c| c == col) {
+        conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {col} {col_def}"),
+            [],
+        )
+        .map_err(db_err)?;
+    }
+    Ok(())
 }
 
 fn seed_default_switches(conn: &mut Connection) -> Result<(), AppError> {
@@ -163,8 +253,9 @@ fn seed_default_switches(conn: &mut Connection) -> Result<(), AppError> {
             "INSERT OR IGNORE INTO fronts (
                 name, enabled, host, port, http2, h2c, expire_minutes,
                 auth_json, tls_enabled, tls_cert_pem, tls_key_pem, tls_client_ca_pem,
-                ws_max_conn, ws_ping_secs, job_workers
-            ) VALUES (?1, 0, ?2, ?3, ?4, ?5, ?6, ?7, 0, NULL, NULL, NULL, ?8, ?9, ?10)",
+                ws_max_conn, ws_ping_secs, job_workers,
+                latency_enabled, latency_min_ms, latency_max_ms
+            ) VALUES (?1, 0, ?2, ?3, ?4, ?5, ?6, ?7, 0, NULL, NULL, NULL, ?8, ?9, ?10, 0, 0, 0)",
             params![
                 rec.name.as_str(),
                 rec.host,
@@ -177,6 +268,16 @@ fn seed_default_switches(conn: &mut Connection) -> Result<(), AppError> {
                 i64::try_from(rec.ws_ping_secs).unwrap_or(30),
                 i64::try_from(rec.job_workers).unwrap_or(4),
             ],
+        )
+        .map_err(db_err)?;
+    }
+
+    for spec in all_product_specs() {
+        tx.execute(
+            "INSERT OR IGNORE INTO envelope_products (
+                product_id, enabled, latency_enabled, latency_min_ms, latency_max_ms
+            ) VALUES (?1, 0, 0, 0, 0)",
+            params![spec.product_id],
         )
         .map_err(db_err)?;
     }

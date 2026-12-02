@@ -4,9 +4,10 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use x_upt_core::domain::{
-    AppRegistry, EnvelopeProfileSpec, FrontName, FrontRecord, GlobalSettings,
+    AppRegistry, EnvelopeProfileSpec, FrontName, FrontRecord, GlobalSettings, LatencyPolicy,
 };
 use x_upt_core::preconditions::{MethodStatus, SceneCounts};
+use x_upt_core::products::ProductStateRecord;
 use x_upt_core::services::{CoreDataset, Post};
 use x_upt_crypto::profile::Profile;
 
@@ -57,6 +58,8 @@ pub struct FrontStatusView {
     pub can_enable: bool,
     /// Human-readable missing precondition reasons.
     pub missing_preconditions: Vec<String>,
+    /// Per-front simulated random latency override.
+    pub latency: LatencyPolicy,
 }
 
 /// Request payload for `PUT /api/v1/fronts/{front}`.
@@ -89,6 +92,8 @@ pub struct FrontUpdatePayload {
     pub ws_ping_secs: u64,
     /// Async job worker count.
     pub job_workers: usize,
+    /// Optional per-front random latency override (`None` preserves existing policy).
+    pub latency: Option<LatencyPolicy>,
 }
 
 /// Counts summary inside [`SystemStatusView`].
@@ -106,6 +111,10 @@ pub struct SystemCountsView {
     pub envelope_secrets: usize,
     /// Stored envelope profiles across all 6 envelope fronts.
     pub envelope_profiles: usize,
+    /// Enabled simulated envelope business product interfaces.
+    pub envelope_products_enabled: usize,
+    /// Total available simulated envelope business product interfaces (`64`).
+    pub envelope_products_total: usize,
 }
 
 /// Response payload for `GET /api/v1/status`.
@@ -226,6 +235,27 @@ pub struct EnvelopeProfilesView {
     pub profiles: Vec<EnvelopeProfileSpec>,
 }
 
+/// Payload for updating a single simulated envelope business product (`PUT /api/v1/envelope-products/{id}`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct ProductUpdatePayload {
+    /// Target switch state.
+    pub enabled: bool,
+    /// Independent random latency override policy.
+    #[serde(default)]
+    pub latency: LatencyPolicy,
+}
+
+/// Payload for batch updating simulated envelope business products (`PUT /api/v1/envelope-products/batch`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct ProductBatchUpdatePayload {
+    /// Optional category filter (`None` or empty applies to all 64 products).
+    pub category: Option<String>,
+    /// Optional switch state to apply.
+    pub enabled: Option<bool>,
+    /// Optional random latency policy to apply.
+    pub latency: Option<LatencyPolicy>,
+}
+
 /// Immutable runtime snapshot built from `SQLite` and `<data-dir>/images/` for lock-free request serving.
 #[derive(Debug, Clone, Default)]
 pub struct RuntimeSnapshotData {
@@ -243,4 +273,6 @@ pub struct RuntimeSnapshotData {
     pub profiles_by_front: Vec<(FrontName, Vec<EnvelopeProfileSpec>)>,
     /// Compiled envelope cryptographic profiles per front.
     pub compiled_envelopes: HashMap<FrontName, Vec<Profile>>,
+    /// Simulated envelope business product states indexed by `product_id`.
+    pub products: HashMap<String, ProductStateRecord>,
 }

@@ -25,7 +25,7 @@ use x_upt_crypto::http_auth::AuthError;
 
 use crate::http_guard::{FrontCtx, attach_std_headers, verify_http_request};
 use crate::logger::{LogOutcome, ReqMeta, build_log_entry};
-use crate::snapshot::simulate_latency;
+use crate::snapshot::simulate_for_method;
 use crate::token::handle_oauth_token;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -162,7 +162,7 @@ async fn oauth_gateway_ep(
         }
     };
 
-    let lat_ms = simulate_latency(&snap.settings).await;
+    let lat_ms = simulate_for_method(&snap, ctx.front, Some(&parsed.method)).await;
     let t_core = Instant::now();
     let res = snap.dataset.dispatch(Call::from_app(
         &caller.app,
@@ -446,7 +446,7 @@ async fn sign_gateway_ep(
         client_id: app_rec.client_id.clone(),
         methods: granted_methods(&app_rec.methods, snap.dataset.methods),
     };
-    let lat_ms = simulate_latency(&snap.settings).await;
+    let lat_ms = simulate_for_method(&snap, ctx.front, Some(&method)).await;
     let t_core = Instant::now();
     let res = snap
         .dataset

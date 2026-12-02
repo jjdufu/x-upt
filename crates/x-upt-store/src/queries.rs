@@ -5,10 +5,12 @@ use std::collections::HashMap;
 use rusqlite::{Connection, OptionalExtension, params};
 use x_upt_core::domain::{
     AppRecord, AuthMethod, BusinessMethod, EnvelopeProfileSpec, EnvelopeSecretRecord, FrontName,
-    FrontProtocolFlags, FrontRecord, FrontTlsConfig, GlobalSettings, MethodsState, SecretKind,
+    FrontProtocolFlags, FrontRecord, FrontTlsConfig, GlobalSettings, LatencyPolicy, MethodsState,
+    SecretKind,
 };
 use x_upt_core::error::AppError;
 use x_upt_core::imgs::{ImageMeta, PhotoScene};
+use x_upt_core::products::ProductStateRecord;
 use x_upt_core::services::Post;
 
 use crate::schema::{db_err, json_err};
@@ -78,13 +80,44 @@ pub(crate) fn load_methods_state(conn: &Connection) -> Result<MethodsState, AppE
     Ok(state)
 }
 
+pub(crate) fn load_method_latencies(
+    conn: &Connection,
+) -> Result<HashMap<BusinessMethod, LatencyPolicy>, AppError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT method, latency_enabled, latency_min_ms, latency_max_ms FROM business_methods",
+        )
+        .map_err(db_err)?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                LatencyPolicy {
+                    enabled: row.get::<_, i64>(1)? != 0,
+                    min_ms: i64_to_u64(row.get(2)?),
+                    max_ms: i64_to_u64(row.get(3)?),
+                },
+            ))
+        })
+        .map_err(db_err)?;
+    let mut out = HashMap::new();
+    for item in rows {
+        let (name, pol) = item.map_err(db_err)?;
+        if let Some(bm) = BusinessMethod::parse(&name) {
+            out.insert(bm, pol);
+        }
+    }
+    Ok(out)
+}
+
 pub(crate) fn load_fronts(conn: &Connection) -> Result<Vec<FrontRecord>, AppError> {
     let mut map = HashMap::new();
     let mut stmt = conn
         .prepare(
             "SELECT name, enabled, host, port, http2, h2c, expire_minutes, auth_json,
                     tls_enabled, tls_cert_pem, tls_key_pem, tls_client_ca_pem,
-                    ws_max_conn, ws_ping_secs, job_workers
+                    ws_max_conn, ws_ping_secs, job_workers,
+                    latency_enabled, latency_min_ms, latency_max_ms
              FROM fronts",
         )
         .map_err(db_err)?;
@@ -108,6 +141,11 @@ pub(crate) fn load_fronts(conn: &Connection) -> Result<Vec<FrontRecord>, AppErro
                 usize::try_from(row.get::<_, i64>(12)?).unwrap_or(1024),
                 i64_to_u64(row.get(13)?),
                 usize::try_from(row.get::<_, i64>(14)?).unwrap_or(4),
+                LatencyPolicy {
+                    enabled: row.get::<_, i64>(15)? != 0,
+                    min_ms: i64_to_u64(row.get(16)?),
+                    max_ms: i64_to_u64(row.get(17)?),
+                },
             ))
         })
         .map_err(db_err)?;
@@ -139,6 +177,7 @@ pub(crate) fn load_fronts(conn: &Connection) -> Result<Vec<FrontRecord>, AppErro
                 ws_max_conn: tup.12,
                 ws_ping_secs: tup.13,
                 job_workers: tup.14,
+                latency: tup.15,
             },
         );
     }
@@ -158,8 +197,9 @@ pub(crate) fn save_front(conn: &Connection, f: &FrontRecord) -> Result<(), AppEr
             enabled = ?1, host = ?2, port = ?3, http2 = ?4, h2c = ?5,
             expire_minutes = ?6, auth_json = ?7, tls_enabled = ?8,
             tls_cert_pem = ?9, tls_key_pem = ?10, tls_client_ca_pem = ?11,
-            ws_max_conn = ?12, ws_ping_secs = ?13, job_workers = ?14
-         WHERE name = ?15",
+            ws_max_conn = ?12, ws_ping_secs = ?13, job_workers = ?14,
+            latency_enabled = ?15, latency_min_ms = ?16, latency_max_ms = ?17
+         WHERE name = ?18",
         params![
             i64::from(f.enabled),
             f.host,
@@ -175,11 +215,54 @@ pub(crate) fn save_front(conn: &Connection, f: &FrontRecord) -> Result<(), AppEr
             usize_to_i64(f.ws_max_conn),
             u64_to_i64(f.ws_ping_secs),
             usize_to_i64(f.job_workers),
+            i64::from(f.latency.enabled),
+            u64_to_i64(f.latency.min_ms),
+            u64_to_i64(f.latency.max_ms),
             f.name.as_str(),
         ],
     )
     .map_err(db_err)?;
     Ok(())
+}
+
+pub(crate) fn load_products_map(
+    conn: &Connection,
+) -> Result<HashMap<String, ProductStateRecord>, AppError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT product_id, enabled, latency_enabled, latency_min_ms, latency_max_ms
+             FROM envelope_products",
+        )
+        .map_err(db_err)?;
+    let rows = stmt
+        .query_map([], |row| {
+            let pid: String = row.get(0)?;
+            Ok((
+                pid.clone(),
+                ProductStateRecord {
+                    product_id: pid,
+                    enabled: row.get::<_, i64>(1)? != 0,
+                    latency: LatencyPolicy {
+                        enabled: row.get::<_, i64>(2)? != 0,
+                        min_ms: i64_to_u64(row.get(3)?),
+                        max_ms: i64_to_u64(row.get(4)?),
+                    },
+                },
+            ))
+        })
+        .map_err(db_err)?;
+    rows.collect::<Result<HashMap<_, _>, _>>().map_err(db_err)
+}
+
+pub(crate) fn count_enabled_products(conn: &Connection) -> Result<usize, AppError> {
+    let n: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM envelope_products WHERE enabled != 0",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(db_err)?;
+    Ok(usize::try_from(n).unwrap_or(0))
 }
 
 pub(crate) fn load_images_with_paths(

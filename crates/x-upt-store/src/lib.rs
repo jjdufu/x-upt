@@ -4,6 +4,7 @@
 pub mod dto;
 pub mod ops_assets;
 pub mod ops_envelopes;
+pub mod ops_products;
 pub mod ops_switches;
 mod queries;
 mod schema;
@@ -17,17 +18,19 @@ use chrono::Utc;
 use rusqlite::Connection;
 use x_upt_core::domain::{
     AppRegistry, BusinessMethod, EnvelopeProfileSpec, FrontName, FrontRecord, GlobalSettings,
+    LatencyPolicy,
 };
 use x_upt_core::error::AppError;
 use x_upt_core::imgs::{ImageMeta, PhotoScene, RuntimeImage};
 use x_upt_core::preconditions::MethodStatus;
+use x_upt_core::products::ProductStatusView;
 use x_upt_core::services::{CoreDataset, Post};
 use x_upt_crypto::profile::compile_profiles;
 
 use crate::dto::{
     AppMetaView, AppUpsertPayload, EnvelopeProfilesView, FrontStatusView, FrontUpdatePayload,
-    PostInput, PostsPageView, RuntimeSnapshotData, SecretMetaView, SecretUpsertPayload,
-    SystemStatusView,
+    PostInput, PostsPageView, ProductBatchUpdatePayload, ProductUpdatePayload, RuntimeSnapshotData,
+    SecretMetaView, SecretUpsertPayload, SystemStatusView,
 };
 
 /// Thread-safe `SQLite` store managing `<data-dir>/x-upt.db` and `<data-dir>/images/`.
@@ -78,12 +81,14 @@ impl Store {
         let conn = self.lock_conn();
         let settings = queries::load_settings(&conn)?;
         let methods = queries::load_methods_state(&conn)?;
+        let method_latencies = queries::load_method_latencies(&conn)?;
         let posts = queries::load_posts(&conn)?;
         let app_records = queries::load_apps(&conn)?;
         let front_list = queries::load_fronts(&conn)?;
         let imgs_with_paths = queries::load_images_with_paths(&conn)?;
         let secrets = ops_envelopes::secrets_by_name(&conn)?;
         let mut profiles_map = queries::load_profiles_map(&conn)?;
+        let products = queries::load_products_map(&conn)?;
         drop(conn);
 
         let mut scene_images: HashMap<PhotoScene, Vec<RuntimeImage>> = HashMap::new();
@@ -126,6 +131,7 @@ impl Store {
             settings,
             dataset: CoreDataset {
                 methods,
+                method_latencies,
                 posts,
                 scene_images,
                 image_hashes,
@@ -135,6 +141,7 @@ impl Store {
             front_list,
             profiles_by_front,
             compiled_envelopes,
+            products,
         })
     }
 
@@ -216,6 +223,53 @@ impl Store {
     ) -> Result<MethodStatus, AppError> {
         let mut conn = self.lock_conn();
         ops_switches::set_business_method(&mut conn, method, enable)
+    }
+
+    /// Updates independent simulated random latency policy for `method`.
+    ///
+    /// # Errors
+    /// Returns [`AppError::InvalidInput`] on out-of-range bounds.
+    pub fn set_method_latency(
+        &self,
+        method: BusinessMethod,
+        latency: LatencyPolicy,
+    ) -> Result<MethodStatus, AppError> {
+        let mut conn = self.lock_conn();
+        ops_switches::set_business_method_latency(&mut conn, method, latency)
+    }
+
+    /// Lists all 64 simulated envelope business product interfaces.
+    ///
+    /// # Errors
+    /// Returns [`AppError::Internal`] on `SQLite` error.
+    pub fn list_products(&self) -> Result<Vec<ProductStatusView>, AppError> {
+        let conn = self.lock_conn();
+        ops_products::list_products(&conn)
+    }
+
+    /// Updates switch and latency policy for a single simulated envelope business product.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on unknown ID, invalid latency, or active front dependency conflict.
+    pub fn update_product(
+        &self,
+        product_id: &str,
+        payload: ProductUpdatePayload,
+    ) -> Result<ProductStatusView, AppError> {
+        let mut conn = self.lock_conn();
+        ops_products::update_product(&mut conn, product_id, payload)
+    }
+
+    /// Batch updates simulated envelope business products.
+    ///
+    /// # Errors
+    /// Returns [`AppError`] on invalid category, invalid latency, or active front dependency conflict.
+    pub fn batch_update_products(
+        &self,
+        payload: ProductBatchUpdatePayload,
+    ) -> Result<Vec<ProductStatusView>, AppError> {
+        let mut conn = self.lock_conn();
+        ops_products::batch_update_products(&mut conn, payload)
     }
 
     /// Updates configuration of `front`.

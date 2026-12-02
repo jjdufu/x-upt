@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use rusqlite::{Connection, params};
 use x_upt_core::domain::{
     AuthMethod, BusinessMethod, FrontName, FrontProtocolFlags, FrontRecord, FrontTlsConfig,
-    GlobalSettings,
+    GlobalSettings, LatencyPolicy,
 };
 use x_upt_core::error::AppError;
 use x_upt_core::imgs::ImageMeta;
@@ -13,13 +13,15 @@ use x_upt_core::preconditions::{
     FrontEvalInput, MethodStatus, SceneCounts, evaluate_methods, guard_disable_method,
     missing_for_front, missing_for_method,
 };
+use x_upt_core::products::all_product_specs;
 use x_upt_crypto::profile::compile_profiles;
 
 use crate::dto::{FrontStatusView, FrontUpdatePayload, SystemCountsView, SystemStatusView};
 use crate::ops_envelopes::secrets_by_name;
 use crate::queries::{
-    count_posts, load_apps, load_fronts, load_images_with_paths, load_methods_state,
-    load_profiles_map, load_settings, save_front, save_settings,
+    count_enabled_products, count_posts, load_apps, load_fronts, load_images_with_paths,
+    load_method_latencies, load_methods_state, load_profiles_map, load_settings, save_front,
+    save_settings, u64_to_i64,
 };
 use crate::schema::db_err;
 
@@ -88,9 +90,47 @@ pub fn set_business_method(
         params![i64::from(enable), method.as_str()],
     )
     .map_err(db_err)?;
+    let latencies = load_method_latencies(&tx)?;
     tx.commit().map_err(db_err)?;
 
-    evaluate_methods(state, scenes, posts_cnt)
+    evaluate_methods(state, &latencies, scenes, posts_cnt)
+        .into_iter()
+        .find(|m| m.method == method.as_str())
+        .ok_or_else(|| AppError::Internal("method status lookup failed".to_string()))
+}
+
+/// Updates the independent simulated random latency policy for `method`.
+///
+/// # Errors
+/// Returns [`AppError::InvalidInput`] on out-of-range latency bounds.
+pub fn set_business_method_latency(
+    conn: &mut Connection,
+    method: BusinessMethod,
+    latency: LatencyPolicy,
+) -> Result<MethodStatus, AppError> {
+    latency.validate()?;
+    conn.execute(
+        "UPDATE business_methods
+         SET latency_enabled = ?1, latency_min_ms = ?2, latency_max_ms = ?3
+         WHERE method = ?4",
+        params![
+            i64::from(latency.enabled),
+            u64_to_i64(latency.min_ms),
+            u64_to_i64(latency.max_ms),
+            method.as_str(),
+        ],
+    )
+    .map_err(db_err)?;
+
+    let state = load_methods_state(conn)?;
+    let latencies = load_method_latencies(conn)?;
+    let images: Vec<ImageMeta> = load_images_with_paths(conn)?
+        .into_iter()
+        .map(|(m, _)| m)
+        .collect();
+    let scenes = SceneCounts::from_images(&images);
+    let posts_cnt = count_posts(conn)?;
+    evaluate_methods(state, &latencies, scenes, posts_cnt)
         .into_iter()
         .find(|m| m.method == method.as_str())
         .ok_or_else(|| AppError::Internal("method status lookup failed".to_string()))
@@ -137,6 +177,10 @@ pub fn update_front_record(
         }
     }
 
+    if let Some(lat) = payload.latency {
+        lat.validate()?;
+    }
+
     let tx = conn.transaction().map_err(db_err)?;
     let mut fronts = load_fronts(&tx)?;
     let idx = fronts
@@ -168,6 +212,7 @@ pub fn update_front_record(
         ws_max_conn: payload.ws_max_conn,
         ws_ping_secs: payload.ws_ping_secs,
         job_workers: payload.job_workers,
+        latency: payload.latency.unwrap_or(current.latency),
     };
 
     if let Some(slot) = fronts.get_mut(idx) {
@@ -262,6 +307,7 @@ fn eval_front_missing(
     {
         env_errs.push(e);
     }
+    let enabled_products = count_enabled_products(conn)?;
     let ctx = FrontEvalInput {
         admin_port,
         all_fronts,
@@ -269,6 +315,7 @@ fn eval_front_missing(
         apps: &apps,
         profiles: specs,
         envelope_errors: &env_errs,
+        enabled_products_count: enabled_products,
     };
     Ok(missing_for_front(target, &ctx))
 }
@@ -286,6 +333,7 @@ pub fn compute_system_status(
 ) -> Result<SystemStatusView, AppError> {
     let settings = load_settings(conn)?;
     let methods_state = load_methods_state(conn)?;
+    let method_latencies = load_method_latencies(conn)?;
     let images: Vec<ImageMeta> = load_images_with_paths(conn)?
         .into_iter()
         .map(|(m, _)| m)
@@ -296,8 +344,9 @@ pub fn compute_system_status(
     let secrets = secrets_by_name(conn)?;
     let profiles_map = load_profiles_map(conn)?;
     let fronts = load_fronts(conn)?;
+    let enabled_products = count_enabled_products(conn)?;
 
-    let methods = evaluate_methods(methods_state, scenes, posts_cnt);
+    let methods = evaluate_methods(methods_state, &method_latencies, scenes, posts_cnt);
     let mut front_views = Vec::with_capacity(fronts.len());
     let mut total_profiles = 0usize;
     for p in profiles_map.values() {
@@ -320,6 +369,7 @@ pub fn compute_system_status(
             apps: &apps,
             profiles: specs,
             envelope_errors: &env_errs,
+            enabled_products_count: enabled_products,
         };
         let missing = missing_for_front(f, &ctx);
         front_views.push(to_front_view(
@@ -340,6 +390,8 @@ pub fn compute_system_status(
             apps: apps.len(),
             envelope_secrets: secrets.len(),
             envelope_profiles: total_profiles,
+            envelope_products_enabled: enabled_products,
+            envelope_products_total: all_product_specs().len(),
         },
         settings,
         methods,
@@ -393,5 +445,6 @@ pub(crate) fn to_front_view(
         profile_count,
         can_enable: missing.is_empty(),
         missing_preconditions: missing,
+        latency: f.latency,
     }
 }

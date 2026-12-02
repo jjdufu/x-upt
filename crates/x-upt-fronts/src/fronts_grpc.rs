@@ -18,7 +18,7 @@ use x_upt_core::services::Call;
 
 use crate::http_guard::{FrontCtx, verify_http_request};
 use crate::logger::{LogOutcome, ReqMeta, build_log_entry};
-use crate::snapshot::simulate_latency;
+use crate::snapshot::simulate_for_method;
 
 #[derive(Clone, PartialEq, Message)]
 struct SearchPostsReq {
@@ -247,7 +247,7 @@ async fn execute_grpc_op(
         })?;
 
     let (method, biz) = decode_grpc_req(op, &raw)?;
-    let lat_ms = simulate_latency(&snap.settings).await;
+    let lat_ms = simulate_for_method(&snap, ctx.front, Some(method)).await;
     let t_core = Instant::now();
     let out_val = snap
         .dataset

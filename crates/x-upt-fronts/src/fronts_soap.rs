@@ -19,7 +19,7 @@ use crate::contracts::soap_wsdl;
 use crate::fronts_rest_rpc::{rest_auth_fail, rest_not_found};
 use crate::http_guard::{FrontCtx, attach_std_headers, verify_http_request};
 use crate::logger::{LogOutcome, ReqMeta, build_log_entry};
-use crate::snapshot::simulate_latency;
+use crate::snapshot::simulate_for_method;
 
 /// Builds the `soap` front `axum::Router`.
 pub fn build_soap_router(ctx: FrontCtx) -> Router {
@@ -121,7 +121,7 @@ async fn soap_post_ep(
         }
     };
 
-    let lat_ms = simulate_latency(&snap.settings).await;
+    let lat_ms = simulate_for_method(&snap, ctx.front, Some(biz_method)).await;
     let t_core = Instant::now();
     let res = snap.dataset.dispatch(Call::from_app(
         &caller.app,

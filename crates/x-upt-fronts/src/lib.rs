@@ -2,6 +2,7 @@
 //! Dynamic protocol routers, same-source contracts, and `FrontSupervisor` for `x-upt`.
 
 pub mod contracts;
+pub mod envelope_products;
 mod fronts_gateway;
 mod fronts_graphql;
 mod fronts_grpc;
@@ -87,6 +88,168 @@ mod tests {
             let resp = router.clone().oneshot(req).await?;
             assert_eq!(resp.status(), http::StatusCode::NOT_FOUND);
         }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn envelope_product_gateway_token_switch_latency_and_async_report()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::collections::HashMap;
+        use std::time::Instant;
+
+        use x_upt_core::domain::{AppRecord, AppRegistry, GlobalSettings, LatencyPolicy};
+        use x_upt_core::products::ProductStateRecord;
+
+        let mut products = HashMap::new();
+        products.insert(
+            "30000105".to_string(),
+            ProductStateRecord {
+                product_id: "30000105".to_string(),
+                enabled: true,
+                latency: LatencyPolicy {
+                    enabled: true,
+                    min_ms: 25,
+                    max_ms: 35,
+                },
+            },
+        );
+        products.insert(
+            "30000162".to_string(),
+            ProductStateRecord {
+                product_id: "30000162".to_string(),
+                enabled: true,
+                latency: LatencyPolicy::default(),
+            },
+        );
+        let snap = RuntimeSnapshotData {
+            settings: GlobalSettings {
+                latency_min_ms: 0,
+                latency_max_ms: 0,
+                ..GlobalSettings::default()
+            },
+            apps: AppRegistry::from_records(vec![AppRecord {
+                client_id: "test_app".into(),
+                client_secret: "secret_12345".into(),
+                name: "Test".into(),
+                rsa_public_pem: None,
+                methods: Vec::new(),
+                created_at: "2026-01-01T00:00:00Z".into(),
+            }]),
+            products,
+            ..RuntimeSnapshotData::default()
+        };
+
+        let tp_rec = FrontRecord::default_for(FrontName::EnvelopeTokenPlain);
+        let ctx = FrontCtx {
+            front: FrontName::EnvelopeTokenPlain,
+            port: tp_rec.port,
+            runtime: SharedRuntime::new(snap),
+            sec: FrontSecurityState::new(30, 600),
+            logger: AccessLogger::in_memory(),
+            jobs: Arc::new(JobStore::new()),
+        };
+        let router = build_front_router(&tp_rec, ctx);
+
+        // 1. Exchange token via getToken.do
+        let tok_req = http::Request::builder()
+            .method("GET")
+            .uri("/getToken.do?appId=test_app&appSecret=secret_12345")
+            .body(axum::body::Body::empty())?;
+        let tok_resp = router.clone().oneshot(tok_req).await?;
+        let tok_bytes = axum::body::to_bytes(tok_resp.into_body(), 65536).await?;
+        let tok_json: serde_json::Value = serde_json::from_slice(&tok_bytes)?;
+        assert_eq!(
+            tok_json.get("code").and_then(serde_json::Value::as_i64),
+            Some(2000)
+        );
+        let token = tok_json
+            .get("token")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("missing token")?;
+
+        // 2. Call enabled product 30000105 and verify per-interface latency >= 20ms
+        let t0 = Instant::now();
+        let call_req = http::Request::builder()
+            .method("POST")
+            .uri("/route.do")
+            .header("token", token)
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(
+                r#"{"productId":"30000105","accessId":"a1","customBody":{"license":"京A12080"}}"#,
+            ))?;
+        let call_resp = router.clone().oneshot(call_req).await?;
+        assert!(t0.elapsed().as_millis() >= 20);
+        let call_bytes = axum::body::to_bytes(call_resp.into_body(), 65536).await?;
+        let call_json: serde_json::Value = serde_json::from_slice(&call_bytes)?;
+        assert_eq!(
+            call_json
+                .get("resultCode")
+                .and_then(serde_json::Value::as_i64),
+            Some(1000)
+        );
+
+        // 3. Call disabled product 30000101 -> 9960
+        let off_req = http::Request::builder()
+            .method("POST")
+            .uri("/route.do")
+            .header("token", token)
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(
+                r#"{"productId":"30000101","accessId":"a2","customBody":{"vin":"LSV123"}}"#,
+            ))?;
+        let off_resp = router.clone().oneshot(off_req).await?;
+        let off_bytes = axum::body::to_bytes(off_resp.into_body(), 65536).await?;
+        let off_json: serde_json::Value = serde_json::from_slice(&off_bytes)?;
+        assert_eq!(
+            off_json
+                .get("resultCode")
+                .and_then(serde_json::Value::as_i64),
+            Some(9960)
+        );
+
+        // 4. Async report submit (30000162) + poll (30000302) + PDF download
+        let async_req = http::Request::builder()
+            .method("POST")
+            .uri("/route.do")
+            .header("token", token)
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(
+                r#"{"productId":"30000162","accessId":"async_01","customBody":{"vin":"LSVDF6C4X0009","style":"COMPLETE","adapt":"PC","photos":[]}}"#,
+            ))?;
+        let async_resp = router.clone().oneshot(async_req).await?;
+        let async_bytes = axum::body::to_bytes(async_resp.into_body(), 65536).await?;
+        let async_json: serde_json::Value = serde_json::from_slice(&async_bytes)?;
+        assert_eq!(
+            async_json
+                .get("resultBody")
+                .and_then(serde_json::Value::as_str),
+            Some("查询成功")
+        );
+
+        let poll_req = http::Request::builder()
+            .method("POST")
+            .uri("/route.do")
+            .header("token", token)
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(
+                r#"{"productId":"30000302","accessId":"async_01","customBody":{"accessId":"async_01"}}"#,
+            ))?;
+        let poll_resp = router.clone().oneshot(poll_req).await?;
+        let poll_bytes = axum::body::to_bytes(poll_resp.into_body(), 65536).await?;
+        let poll_json: serde_json::Value = serde_json::from_slice(&poll_bytes)?;
+        assert!(
+            poll_json
+                .get("resultBody")
+                .and_then(|v| v.get("url"))
+                .is_some()
+        );
+
+        let pdf_req = http::Request::builder()
+            .method("GET")
+            .uri("/files/reports/demo.pdf")
+            .body(axum::body::Body::empty())?;
+        let pdf_resp = router.oneshot(pdf_req).await?;
+        assert_eq!(pdf_resp.status(), http::StatusCode::OK);
         Ok(())
     }
 }

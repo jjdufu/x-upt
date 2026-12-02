@@ -1,6 +1,6 @@
 //! Dynamic `async-graphql` schema, SDL exporter, and router for the `graphql` front.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use async_graphql::dynamic::{
@@ -23,7 +23,7 @@ use crate::fronts_gateway::oauth_token_ep;
 use crate::fronts_rest_rpc::{rest_auth_fail, rest_error, rest_not_found};
 use crate::http_guard::{FrontCtx, attach_std_headers, verify_http_request};
 use crate::logger::{LogOutcome, ReqMeta, build_log_entry};
-use crate::snapshot::simulate_latency;
+use crate::snapshot::simulate_for_method;
 
 #[derive(Clone)]
 struct GqlExecCtx {
@@ -47,7 +47,16 @@ pub fn build_graphql_router(ctx: FrontCtx) -> Router {
 /// # Errors
 /// Returns an error string if dynamic schema construction fails.
 pub fn export_graphql_sdl() -> Result<String, String> {
-    build_dynamic_schema().map(|s| s.sdl())
+    cached_schema().map(Schema::sdl)
+}
+
+fn cached_schema() -> Result<&'static Schema, String> {
+    static SCHEMA: OnceLock<Schema> = OnceLock::new();
+    if let Some(s) = SCHEMA.get() {
+        return Ok(s);
+    }
+    let built = build_dynamic_schema()?;
+    Ok(SCHEMA.get_or_init(|| built))
 }
 
 fn build_dynamic_schema() -> Result<Schema, String> {
@@ -385,7 +394,7 @@ async fn graphql_post_ep(
             );
         }
     };
-    let Ok(schema) = build_dynamic_schema() else {
+    let Ok(schema) = cached_schema() else {
         return rest_error(
             &ctx,
             meta,
@@ -397,7 +406,8 @@ async fn graphql_post_ep(
         );
     };
 
-    let lat_ms = simulate_latency(&snap.settings).await;
+    let gql_method = infer_gql_method(&gql_req.query);
+    let lat_ms = simulate_for_method(&snap, ctx.front, gql_method).await;
     let t_core = Instant::now();
     let exec_ctx = GqlExecCtx {
         snap: Arc::clone(&snap),
@@ -431,4 +441,16 @@ async fn graphql_post_ep(
         },
     ));
     resp
+}
+
+fn infer_gql_method(query: &str) -> Option<&'static str> {
+    if query.contains("photosRender") {
+        Some(METHOD_PHOTOS_RENDER)
+    } else if query.contains("imgdefCompare") {
+        Some(METHOD_IMGDEF_COMPARE)
+    } else if query.contains("postsSearch") {
+        Some(METHOD_POSTS_SEARCH)
+    } else {
+        None
+    }
 }

@@ -1,10 +1,11 @@
-//! Structured 31-column `access_log` writer and redacted in-memory ring buffer.
+//! Structured 31-column `access_log` writer with non-blocking background buffered I/O and ring buffer.
 
 use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
-use std::io::Write;
+use std::io::{BufWriter, Write};
 use std::net::SocketAddr;
 use std::path::Path;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
@@ -17,6 +18,7 @@ use x_upt_core::logger_types::{
 };
 
 const RING_CAPACITY: usize = 500;
+const LOG_BUF_BYTES: usize = 64 * 1024;
 
 /// Filter criteria for `GET /api/v1/logs/recent`.
 #[derive(Debug, Clone, Default)]
@@ -31,19 +33,19 @@ pub struct LogQuery {
     pub limit: usize,
 }
 
-/// Thread-safe structured access logger backed by `<data-dir>/logs/x-upt.log` and a 500-item ring buffer.
+/// High-concurrency structured access logger backed by a dedicated buffered writer thread and 500-item ring buffer.
 #[derive(Debug, Clone)]
 pub struct AccessLogger {
-    file: Arc<Mutex<Option<File>>>,
+    writer_tx: Option<Sender<String>>,
     ring: Arc<Mutex<VecDeque<LogEntry>>>,
     pid: u32,
 }
 
 impl AccessLogger {
-    /// Opens `<data_dir>/logs/x-upt.log` in append mode and initializes the ring buffer.
+    /// Opens `<data_dir>/logs/x-upt.log` in append mode, spawns a dedicated flush thread, and initializes the ring buffer.
     ///
     /// # Errors
-    /// Returns [`AppError::Internal`] if log directory/file creation fails.
+    /// Returns [`AppError::Internal`] if log directory/file creation or thread spawning fails.
     pub fn open(data_dir: &Path) -> Result<Self, AppError> {
         let logs_dir = data_dir.join("logs");
         std::fs::create_dir_all(&logs_dir)
@@ -53,8 +55,15 @@ impl AccessLogger {
             .append(true)
             .open(logs_dir.join("x-upt.log"))
             .map_err(|e| AppError::Internal(format!("open access log failed: {e}")))?;
+
+        let (tx, rx) = mpsc::channel::<String>();
+        std::thread::Builder::new()
+            .name("x-upt-access-log".to_string())
+            .spawn(move || run_log_writer(file, rx))
+            .map_err(|e| AppError::Internal(format!("spawn log writer failed: {e}")))?;
+
         Ok(Self {
-            file: Arc::new(Mutex::new(Some(file))),
+            writer_tx: Some(tx),
             ring: Arc::new(Mutex::new(VecDeque::with_capacity(RING_CAPACITY))),
             pid: std::process::id(),
         })
@@ -64,23 +73,22 @@ impl AccessLogger {
     #[must_use]
     pub fn in_memory() -> Self {
         Self {
-            file: Arc::new(Mutex::new(None)),
+            writer_tx: None,
             ring: Arc::new(Mutex::new(VecDeque::with_capacity(RING_CAPACITY))),
             pid: std::process::id(),
         }
     }
 
-    /// Redacts image Base64 literals and appends an entry to disk and the ring buffer.
+    /// Redacts image Base64 literals, enqueues disk write non-blockingly, and updates the in-memory ring buffer.
     pub fn record(&self, mut entry: LogEntry) {
         omit_logged_images(&mut entry.input);
         omit_logged_images(&mut entry.out);
         entry.pid = self.pid;
 
-        if let Ok(line) = serde_json::to_string(&entry) {
-            let mut f_guard = self.file.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(f) = f_guard.as_mut() {
-                drop(writeln!(f, "{line}"));
-            }
+        if let Some(tx) = &self.writer_tx
+            && let Ok(line) = serde_json::to_string(&entry)
+        {
+            drop(tx.send(line));
         }
 
         let mut ring = self.ring.lock().unwrap_or_else(PoisonError::into_inner);
@@ -116,6 +124,18 @@ impl AccessLogger {
             .cloned()
             .collect()
     }
+}
+
+fn run_log_writer(file: File, rx: Receiver<String>) {
+    let mut writer = BufWriter::with_capacity(LOG_BUF_BYTES, file);
+    while let Ok(first) = rx.recv() {
+        drop(writeln!(writer, "{first}"));
+        for line in rx.try_iter() {
+            drop(writeln!(writer, "{line}"));
+        }
+        drop(writer.flush());
+    }
+    drop(writer.flush());
 }
 
 /// Request metadata captured on arrival before protocol dispatch.

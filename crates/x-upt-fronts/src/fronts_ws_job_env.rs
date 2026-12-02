@@ -14,19 +14,20 @@ use serde::Deserialize;
 use tokio::sync::Semaphore;
 use x_upt_core::domain::{
     AuthedApp, CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_INTERNAL, CODE_NOT_FOUND, CODE_OK,
-    CODE_UNKNOWN_METHOD, CODE_UNPROCESSABLE, MSG_OK, is_known_method,
+    CODE_UNKNOWN_METHOD, CODE_UNPROCESSABLE, FrontName, MSG_OK, is_known_method,
 };
 use x_upt_core::error::{CoreError, CoreErrorKind};
 use x_upt_core::logger_types::resolve_request_id_raw;
 use x_upt_core::services::Call;
-use x_upt_crypto::pipeline::{DriveCtx, drive};
+use x_upt_crypto::pipeline::{DriveCtx, drive, match_profile};
 use x_upt_crypto::slots::Incoming;
 
+use crate::envelope_products::{GatewayHttpReq, handle_product_gateway, is_product_gateway_route};
 use crate::fronts_gateway::oauth_token_ep;
 use crate::fronts_rest_rpc::{rest_auth_fail, rest_error, rest_not_found};
 use crate::http_guard::{FrontCtx, attach_std_headers, verify_http_request};
 use crate::logger::{LogOutcome, ReqMeta, build_log_entry};
-use crate::snapshot::simulate_latency;
+use crate::snapshot::{simulate_for_custom_latency, simulate_for_method};
 
 const ENVELOPE_BODY_MAX: usize = 1024 * 1024;
 
@@ -263,7 +264,7 @@ async fn handle_ws_text(ctx: &FrontCtx, app: &AuthedApp, auth_mode: &str, text: 
         .unwrap_or(serde_json::Value::Null);
 
     let snap = ctx.runtime.load();
-    let lat_ms = simulate_latency(&snap.settings).await;
+    let lat_ms = simulate_for_method(&snap, ctx.front, Some(&method)).await;
     let t_core = Instant::now();
     let res = snap
         .dataset
@@ -527,6 +528,30 @@ async fn envelope_ep(
         );
     };
 
+    let snap = ctx.runtime.load();
+    let profiles = snap
+        .compiled_envelopes
+        .get(&ctx.front)
+        .map_or(&[][..], Vec::as_slice);
+    let matched_prof = match_profile(profiles, method.as_str(), uri.path());
+    if matched_prof.is_none()
+        && ctx.front == FrontName::EnvelopeTokenPlain
+        && is_product_gateway_route(&method, uri.path())
+    {
+        return handle_product_gateway(
+            &ctx,
+            &snap,
+            GatewayHttpReq {
+                method: &method,
+                path: uri.path(),
+                raw_query: uri.query(),
+                headers: &headers,
+                body: &body,
+            },
+        )
+        .await;
+    }
+
     let meta = ReqMeta::from_http(
         method.as_str(),
         uri.path(),
@@ -536,13 +561,8 @@ async fn envelope_ep(
         Some(body.len()),
     );
     let req_id = meta.request_id.clone();
-    let snap = ctx.runtime.load();
-    let lat_ms = simulate_latency(&snap.settings).await;
-
-    let profiles = snap
-        .compiled_envelopes
-        .get(&ctx.front)
-        .map_or(&[][..], Vec::as_slice);
+    let lat_ms =
+        simulate_for_custom_latency(&snap, ctx.front, matched_prof.map(|p| p.latency)).await;
     let hdr_vec: Vec<(String, String)> = headers
         .iter()
         .filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string())))

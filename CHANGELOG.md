@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.2](https://github.com/jjdufu/x-upt/compare/v0.1.1...v0.1.2) (2026-12-03)
+
+### Features
+
+* **web,docs:** 统一全站交互组件与右下角排版，补齐样本增删面、内嵌全量接口文档与日志搜索 ([72b3329](https://github.com/jjdufu/x-upt/commit/72b332904c32f91dc3205ed34632eafcb47a25fc))
+* **core,store,fronts,admin:** 支持 64 项产品预设样本增删恢复、全量内嵌接口文档与日志全文搜索 ([994bfd0](https://github.com/jjdufu/x-upt/commit/994bfd087c6a00b5eca66681671d78aeb1fe2a65))
+* **admin,web,docs:** 适配单接口随机时延调节与 64 项信封业务产品 WebUI 控制台 ([8ae9d3c](https://github.com/jjdufu/x-upt/commit/8ae9d3c3cacceb9709898cab09485282d1f6ad1d))
+* **store,fronts:** 落地 SQLite v2 迁移、64 项产品网关路由与高并发异步日志 ([ad5e88d](https://github.com/jjdufu/x-upt/commit/ad5e88df88fed5765eb9bbd4102adb3f05522968))
+* **core,crypto:** 新增单接口随机时延策略模型与 64 项真实业务产品 50 条随机样本核 ([01f1ee1](https://github.com/jjdufu/x-upt/commit/01f1ee183f66029ccfaafae0c090de2d595e2c09))
+
 ## [0.1.1](https://github.com/jjdufu/x-upt/compare/v0.1.0...v0.1.1) (2026-11-26)
 
 ### Features

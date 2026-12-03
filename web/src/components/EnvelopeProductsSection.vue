@@ -274,6 +274,7 @@ function triggerBatchLatency(): void {
         :key="p.product_id"
         :test-id="`product-card-${p.product_id}`"
         padding="sm"
+        full-height
       >
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">

@@ -88,7 +88,7 @@ function submitLatency(): void {
 </script>
 
 <template>
-  <UiCard :test-id="`method-card-${item.method}`" padding="sm">
+  <UiCard :test-id="`method-card-${item.method}`" padding="sm" full-height>
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">

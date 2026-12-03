@@ -67,7 +67,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-5 lg:grid-cols-[310px_minmax(0,1fr)]">
+  <div class="grid min-w-0 items-start gap-5 lg:grid-cols-[310px_minmax(0,1fr)]">
     <aside class="min-w-0 space-y-2">
       <div
         v-for="c in ALL_CONTRACTS"

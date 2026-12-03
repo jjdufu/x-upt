@@ -195,7 +195,7 @@ onMounted(() => {
 
 <template>
   <div class="grid min-w-0 gap-6 lg:grid-cols-2">
-    <UiCard title="信封密钥管理">
+    <UiCard title="信封密钥管理" full-height>
       <template #actions>
         <UiButton size="sm" variant="secondary" :loading="secretsLoading" @click="loadSecrets">
           刷新
@@ -318,7 +318,7 @@ onMounted(() => {
       </div>
     </UiCard>
 
-    <UiCard title="自定义信封画像">
+    <UiCard title="自定义信封画像" full-height>
       <template #actions>
         <div class="flex flex-wrap items-center gap-2">
           <UiButton size="sm" variant="secondary" @click="formatProfilesJson">

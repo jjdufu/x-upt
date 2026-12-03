@@ -442,6 +442,7 @@ onMounted(() => {
           :key="f.name"
           :test-id="`front-card-${f.name}`"
           padding="sm"
+          full-height
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
@@ -515,6 +516,7 @@ onMounted(() => {
           :key="f.name"
           :test-id="`front-card-${f.name}`"
           padding="sm"
+          full-height
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">

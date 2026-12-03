@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.4](https://github.com/jjdufu/x-upt/compare/v0.1.3...v0.1.4) (2026-12-03)
+
+### Features
+
+* **assets:** 内置默认核心素材、新增清空恢复与 cURL 手册并扩宽预留端口段 ([bfe0f7a](https://github.com/jjdufu/x-upt/commit/bfe0f7a75d4709b173541e8337174061d4a6b8f3))
+
 ## [0.1.3](https://github.com/jjdufu/x-upt/compare/v0.1.2...v0.1.3) (2026-12-03)
 
 ### Bug Fixes

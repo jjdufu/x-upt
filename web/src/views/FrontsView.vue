@@ -28,6 +28,7 @@ import type {
 } from "../api/types";
 import EnvelopeProductsSection from "../components/EnvelopeProductsSection.vue";
 import MethodSwitchCard from "../components/MethodSwitchCard.vue";
+import ProductSamplesDialog from "../components/ProductSamplesDialog.vue";
 import UiBadge from "../components/ui/UiBadge.vue";
 import UiButton from "../components/ui/UiButton.vue";
 import UiCard from "../components/ui/UiCard.vue";
@@ -44,6 +45,9 @@ const statusData = ref<SystemStatus | null>(null);
 const products = ref<ProductStatus[]>([]);
 const batchBusy = ref(false);
 const busyKeys = reactive<Record<string, boolean>>({});
+
+const samplesDialogOpen = ref(false);
+const samplesTargetProduct = ref<ProductStatus | null>(null);
 
 const settingsOpen = ref(false);
 const settingsSaving = ref(false);
@@ -96,11 +100,39 @@ async function refreshAll(): Promise<void> {
     ]);
     statusData.value = res;
     products.value = prodRes.items;
+    if (samplesTargetProduct.value) {
+      const latest = prodRes.items.find(
+        (p) => p.product_id === samplesTargetProduct.value?.product_id,
+      );
+      if (latest) {
+        samplesTargetProduct.value = latest;
+      }
+    }
     Object.assign(settingsForm, res.settings);
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "状态读取失败", "error");
   } finally {
     loading.value = false;
+  }
+}
+
+async function onToggleMethod(item: MethodStatus, next: boolean): Promise<void> {
+  const key = `method:${item.method}`;
+  busyKeys[key] = true;
+  try {
+    if (next) {
+      await enableMethod(item.method);
+      push("已启用业务子接口", "success");
+    } else {
+      await disableMethod(item.method);
+      push("已停用业务子接口", "info");
+    }
+    await refreshAll();
+  } catch (err) {
+    push(err instanceof ApiRequestError ? err.message : "操作失败", "error");
+    await refreshAll();
+  } finally {
+    busyKeys[key] = false;
   }
 }
 
@@ -119,6 +151,23 @@ async function onSaveMethodLatency(
   } finally {
     busyKeys[key] = false;
   }
+}
+
+function onGotoImport(item: MethodStatus): void {
+  const tab = methodTargetTab(item.method);
+  void router.push({ path: "/assets-data", query: { tab } });
+}
+
+function methodTargetTab(method: BusinessMethodId): string {
+  if (method === "x_upt.posts.search") {
+    return "posts";
+  }
+  return "images";
+}
+
+function openProductSamples(product: ProductStatus): void {
+  samplesTargetProduct.value = product;
+  samplesDialogOpen.value = true;
 }
 
 async function onToggleProduct(
@@ -178,48 +227,16 @@ async function onBatchProducts(
   }
 }
 
-async function onToggleMethod(item: MethodStatus, next: boolean): Promise<void> {
-  const key = `method:${item.method}`;
-  busyKeys[key] = true;
-  try {
-    if (next) {
-      await enableMethod(item.method);
-      push("已启用", "success");
-    } else {
-      await disableMethod(item.method);
-      push("已停用", "info");
-    }
-    await refreshAll();
-  } catch (err) {
-    push(err instanceof ApiRequestError ? err.message : "操作失败", "error");
-    await refreshAll();
-  } finally {
-    busyKeys[key] = false;
-  }
-}
-
-function onGotoImport(item: MethodStatus): void {
-  const tab = methodTargetTab(item.method);
-  void router.push({ path: "/assets-data", query: { tab } });
-}
-
-function methodTargetTab(method: BusinessMethodId): string {
-  if (method === "x_upt.posts.search") {
-    return "posts";
-  }
-  return "images";
-}
-
 async function onToggleFront(front: FrontStatus, next: boolean): Promise<void> {
   const key = `front:${front.name}`;
   busyKeys[key] = true;
   try {
     if (next) {
       await enableFront(front.name);
-      push("已启用", "success");
+      push("接入面已启用", "success");
     } else {
       await disableFront(front.name);
-      push("已停用", "info");
+      push("接入面已停用", "info");
     }
     await refreshAll();
   } catch (err) {
@@ -314,7 +331,7 @@ async function saveFrontConfig(): Promise<void> {
     }
     await updateFront(target.name, payload);
     frontDialogOpen.value = false;
-    push("已保存", "success");
+    push("接入面配置已保存", "success");
     await refreshAll();
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "保存失败", "error");
@@ -338,7 +355,7 @@ async function saveGlobalSettings(): Promise<void> {
     });
     Object.assign(settingsForm, updated);
     settingsOpen.value = false;
-    push("已保存", "success");
+    push("全局参数已保存", "success");
     await refreshAll();
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "保存失败", "error");
@@ -353,14 +370,14 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="min-w-0 space-y-6">
     <section class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+      <div class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-slate-600">
         <UiBadge v-if="statusData" tone="info" test-id="admin-listen-badge">
           控制台 {{ statusData.admin_listen }}
         </UiBadge>
         <UiBadge v-if="statusData" tone="neutral">
-          v{{ statusData.version }}
+          版本 {{ statusData.version }}
         </UiBadge>
         <UiBadge v-if="statusData" tone="neutral" test-id="summary-images-count">
           图片 {{ statusData.counts.images }}
@@ -379,9 +396,10 @@ onMounted(() => {
         </UiBadge>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <UiButton
           size="sm"
+          variant="secondary"
           test-id="open-settings"
           @click="settingsOpen = true"
         >
@@ -389,6 +407,7 @@ onMounted(() => {
         </UiButton>
         <UiButton
           size="sm"
+          variant="secondary"
           :loading="loading"
           test-id="refresh-status"
           @click="refreshAll"
@@ -398,7 +417,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <section class="space-y-3">
+    <section class="min-w-0 space-y-3">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-semibold text-slate-900">业务子接口</h2>
       </div>
@@ -415,7 +434,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <section class="space-y-3">
+    <section class="min-w-0 space-y-3">
       <h2 class="text-sm font-semibold text-slate-900">核心协议接入面</h2>
       <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <UiCard
@@ -427,7 +446,7 @@ onMounted(() => {
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="font-mono text-sm font-semibold text-slate-900">
+                <span class="break-all font-mono text-sm font-semibold text-slate-900">
                   {{ f.name }}
                 </span>
                 <UiBadge :tone="frontStatusTone(f)" :test-id="`front-badge-${f.name}`">
@@ -438,11 +457,11 @@ onMounted(() => {
                   独立 {{ f.latency.min_ms }}–{{ f.latency.max_ms }} ms
                 </UiBadge>
               </div>
-              <p class="mt-0.5 text-xs text-slate-500">
+              <p class="mt-1 text-xs text-slate-500">
                 {{ f.protocol }} · <span class="font-mono">{{ f.host }}:{{ f.port }}</span>
               </p>
-              <p v-if="f.auth.length > 0" class="mt-1 text-[11px] text-slate-500">
-                鉴权: {{ f.auth.join(", ") }}
+              <p v-if="f.auth.length > 0" class="mt-1 break-words text-[11px] text-slate-500">
+                鉴权方式：{{ f.auth.join(", ") }}
               </p>
             </div>
 
@@ -467,16 +486,17 @@ onMounted(() => {
             </ul>
           </div>
 
-          <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
-            <RouterLink
-              to="/assets-data?tab=apps"
-              class="text-xs font-medium text-slate-600 hover:text-slate-900"
-            >
-              数据与素材
-            </RouterLink>
+          <div class="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
             <UiButton
               size="sm"
               variant="ghost"
+              @click="router.push('/assets-data?tab=apps')"
+            >
+              应用凭据
+            </UiButton>
+            <UiButton
+              size="sm"
+              variant="secondary"
               :test-id="`front-config-${f.name}`"
               @click="openFrontConfig(f)"
             >
@@ -487,7 +507,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <section class="space-y-3">
+    <section class="min-w-0 space-y-3">
       <h2 class="text-sm font-semibold text-slate-900">信封协议接入面</h2>
       <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <UiCard
@@ -499,7 +519,7 @@ onMounted(() => {
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="font-mono text-sm font-semibold text-slate-900">
+                <span class="break-all font-mono text-sm font-semibold text-slate-900">
                   {{ f.name }}
                 </span>
                 <UiBadge :tone="frontStatusTone(f)" :test-id="`front-badge-${f.name}`">
@@ -509,11 +529,11 @@ onMounted(() => {
                   独立 {{ f.latency.min_ms }}–{{ f.latency.max_ms }} ms
                 </UiBadge>
               </div>
-              <p class="mt-0.5 text-xs text-slate-500">
+              <p class="mt-1 text-xs text-slate-500">
                 {{ f.protocol }} · <span class="font-mono">{{ f.host }}:{{ f.port }}</span>
               </p>
               <p class="mt-1 text-[11px] text-slate-500">
-                画像 {{ f.profile_count }}
+                自定义画像 {{ f.profile_count }} 条
               </p>
             </div>
 
@@ -538,16 +558,17 @@ onMounted(() => {
             </ul>
           </div>
 
-          <div class="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
-            <RouterLink
-              :to="`/assets-data?tab=envelopes&front=${encodeURIComponent(f.name)}`"
-              class="text-xs font-medium text-slate-600 hover:text-slate-900"
-            >
-              数据与素材
-            </RouterLink>
+          <div class="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
             <UiButton
               size="sm"
               variant="ghost"
+              @click="router.push(`/assets-data?tab=envelopes&front=${encodeURIComponent(f.name)}`)"
+            >
+              密钥与画像
+            </UiButton>
+            <UiButton
+              size="sm"
+              variant="secondary"
               :test-id="`front-config-${f.name}`"
               @click="openFrontConfig(f)"
             >
@@ -565,11 +586,18 @@ onMounted(() => {
       @toggle-product="onToggleProduct"
       @save-product-latency="onSaveProductLatency"
       @batch-update="onBatchProducts"
+      @open-samples="openProductSamples"
+    />
+
+    <ProductSamplesDialog
+      v-model:open="samplesDialogOpen"
+      :product="samplesTargetProduct"
+      @changed="refreshAll"
     />
 
     <UiDialog
       v-model:open="settingsOpen"
-      title="全局参数"
+      title="全局默认模拟参数"
       test-id="settings-dialog"
     >
       <form class="space-y-4" @submit.prevent="saveGlobalSettings">
@@ -594,7 +622,7 @@ onMounted(() => {
             :model-value="settingsForm.token_expire_minutes"
             type="number"
             :min="1"
-            label="令牌有效期 (分)"
+            label="令牌有效期 (分钟)"
             placeholder="30"
             @update:model-value="(v) => (settingsForm.token_expire_minutes = Number(v))"
           />
@@ -602,7 +630,7 @@ onMounted(() => {
             :model-value="settingsForm.token_cleanup_seconds"
             type="number"
             :min="1"
-            label="清理周期 (秒)"
+            label="令牌清理周期 (秒)"
             placeholder="300"
             @update:model-value="(v) => (settingsForm.token_cleanup_seconds = Number(v))"
           />
@@ -626,7 +654,7 @@ onMounted(() => {
             :model-value="settingsForm.sign_nonce_ttl_seconds"
             type="number"
             :min="1"
-            label="Nonce 保留 (秒)"
+            label="Nonce 保留时长 (秒)"
             placeholder="600"
             @update:model-value="(v) => (settingsForm.sign_nonce_ttl_seconds = Number(v))"
           />
@@ -634,13 +662,13 @@ onMounted(() => {
             :model-value="settingsForm.job_expire_seconds"
             type="number"
             :min="1"
-            label="异步任务过期 (秒)"
+            label="异步任务过期时长 (秒)"
             placeholder="600"
             @update:model-value="(v) => (settingsForm.job_expire_seconds = Number(v))"
           />
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <UiButton @click="settingsOpen = false">取消</UiButton>
+          <UiButton variant="secondary" @click="settingsOpen = false">取消</UiButton>
           <UiButton
             type="submit"
             variant="primary"
@@ -655,7 +683,7 @@ onMounted(() => {
 
     <UiDialog
       v-model:open="frontDialogOpen"
-      :title="editingFront ? `配置 ${editingFront.name}` : '配置接入面'"
+      :title="editingFront ? `配置接入面 ${editingFront.name}` : '配置接入面'"
       max-width="xl"
       test-id="front-config-dialog"
     >
@@ -672,7 +700,7 @@ onMounted(() => {
             type="number"
             :min="1"
             :max="65535"
-            label="端口"
+            label="监听端口"
             placeholder="16002"
             test-id="front-port-input"
             @update:model-value="(v) => (frontForm.port = Number(v))"
@@ -681,38 +709,38 @@ onMounted(() => {
             :model-value="frontForm.expire_minutes"
             type="number"
             :min="1"
-            label="令牌有效期 (分)"
+            label="令牌有效期 (分钟)"
             placeholder="30"
             @update:model-value="(v) => (frontForm.expire_minutes = Number(v))"
           />
         </div>
 
-        <div class="flex flex-wrap items-center gap-6 rounded-lg border border-slate-200 p-3">
-          <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
+        <div class="flex flex-wrap items-center gap-6 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
             <UiSwitch v-model="frontForm.http2" aria-label="HTTP/2" />
             <span>HTTP/2</span>
           </label>
-          <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
+          <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
             <UiSwitch v-model="frontForm.h2c" aria-label="h2c" />
-            <span>h2c</span>
+            <span>h2c 明文多路复用</span>
           </label>
-          <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
+          <label class="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
             <UiSwitch v-model="frontForm.tls_enabled" aria-label="TLS" />
-            <span>TLS</span>
+            <span>TLS 加密传输</span>
           </label>
         </div>
 
         <div v-if="editingFront.supported_auth.length > 0" class="space-y-2">
-          <span class="block text-xs font-medium text-slate-700">支持鉴权模式</span>
+          <span class="block text-xs font-medium text-slate-700">允许鉴权模式</span>
           <div class="flex flex-wrap gap-2">
             <label
               v-for="mode in editingFront.supported_auth"
               :key="mode"
-              class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs"
+              class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all duration-150 select-none active:scale-[0.97]"
               :class="
                 frontForm.auth.includes(mode)
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-200 bg-white text-slate-700'
+                  ? 'border-slate-900 bg-slate-900 text-white shadow-2xs'
+                  : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50'
               "
             >
               <input
@@ -729,35 +757,35 @@ onMounted(() => {
         <div v-if="frontForm.tls_enabled" class="grid gap-3 sm:grid-cols-3">
           <label class="block">
             <span class="mb-1 block text-xs font-medium text-slate-700">
-              服务端证书 PEM {{ editingFront.has_tls_cert ? "(已存)" : "" }}
+              服务端证书 PEM {{ editingFront.has_tls_cert ? "(已保存)" : "" }}
             </span>
             <textarea
               v-model="frontForm.tls_cert_pem"
               rows="3"
-              placeholder="-----BEGIN CERTIFICATE-----"
-              class="block w-full rounded-lg border border-slate-200 p-2 font-mono text-xs focus:border-slate-900 focus:outline-none"
+              placeholder="粘贴服务端证书 PEM 内容"
+              class="ui-textarea font-mono text-xs"
             />
           </label>
           <label class="block">
             <span class="mb-1 block text-xs font-medium text-slate-700">
-              服务端私钥 PEM {{ editingFront.has_tls_key ? "(已存)" : "" }}
+              服务端私钥 PEM {{ editingFront.has_tls_key ? "(已保存)" : "" }}
             </span>
             <textarea
               v-model="frontForm.tls_key_pem"
               rows="3"
-              placeholder="-----BEGIN PRIVATE KEY-----"
-              class="block w-full rounded-lg border border-slate-200 p-2 font-mono text-xs focus:border-slate-900 focus:outline-none"
+              placeholder="粘贴服务端私钥 PEM 内容"
+              class="ui-textarea font-mono text-xs"
             />
           </label>
           <label class="block">
             <span class="mb-1 block text-xs font-medium text-slate-700">
-              客户端 CA PEM {{ editingFront.has_tls_client_ca ? "(已存)" : "" }}
+              客户端根证书 PEM {{ editingFront.has_tls_client_ca ? "(已保存)" : "" }}
             </span>
             <textarea
               v-model="frontForm.tls_client_ca_pem"
               rows="3"
-              placeholder="-----BEGIN CERTIFICATE-----"
-              class="block w-full rounded-lg border border-slate-200 p-2 font-mono text-xs focus:border-slate-900 focus:outline-none"
+              placeholder="可选：双向认证根证书 PEM"
+              class="ui-textarea font-mono text-xs"
             />
           </label>
         </div>
@@ -767,7 +795,7 @@ onMounted(() => {
             :model-value="frontForm.ws_max_conn"
             type="number"
             :min="1"
-            label="WS 最大连接"
+            label="WebSocket 最大连接数"
             placeholder="1024"
             @update:model-value="(v) => (frontForm.ws_max_conn = Number(v))"
           />
@@ -775,7 +803,7 @@ onMounted(() => {
             :model-value="frontForm.ws_ping_secs"
             type="number"
             :min="1"
-            label="WS 心跳 (秒)"
+            label="WebSocket 心跳间隔 (秒)"
             placeholder="30"
             @update:model-value="(v) => (frontForm.ws_ping_secs = Number(v))"
           />
@@ -783,14 +811,14 @@ onMounted(() => {
             :model-value="frontForm.job_workers"
             type="number"
             :min="1"
-            label="任务工作协程"
+            label="异步任务并发协程数"
             placeholder="4"
             @update:model-value="(v) => (frontForm.job_workers = Number(v))"
           />
         </div>
 
         <div class="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-          <label class="flex items-center justify-between gap-2 text-xs font-medium text-slate-700">
+          <label class="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-slate-700">
             <span>接入面独立随机时延（开启后覆盖全局默认时延）</span>
             <UiSwitch
               v-model="frontForm.latency_enabled"
@@ -821,14 +849,14 @@ onMounted(() => {
         </div>
 
         <div class="flex justify-end gap-2 pt-2">
-          <UiButton @click="frontDialogOpen = false">取消</UiButton>
+          <UiButton variant="secondary" @click="frontDialogOpen = false">取消</UiButton>
           <UiButton
             type="submit"
             variant="primary"
             :loading="frontSaving"
             test-id="front-config-save"
           >
-            保存
+            保存配置
           </UiButton>
         </div>
       </form>

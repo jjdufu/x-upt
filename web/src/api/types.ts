@@ -64,6 +64,51 @@ export interface ProductBatchUpdatePayload {
   latency?: LatencyPolicy;
 }
 
+export interface ProductSample {
+  sample_id: string;
+  source: string;
+  result_code: number;
+  result_body: unknown;
+}
+
+export interface ProductSampleCreatePayload {
+  result_code?: number;
+  result_body: unknown;
+}
+
+export interface ProductFieldDoc {
+  name: string;
+  required: boolean;
+  field_type: string;
+  description: string;
+}
+
+export interface ProductCodeDoc {
+  code: string;
+  description: string;
+}
+
+export interface ProductDoc {
+  product_id: string;
+  name: string;
+  category: ProductCategory;
+  category_label: string;
+  enabled: boolean;
+  sample_count: number;
+  is_async: boolean;
+  method: string;
+  path: string;
+  summary: string;
+  token_endpoint: string;
+  call_endpoint: string;
+  request_fields: ProductFieldDoc[];
+  response_fields: ProductFieldDoc[];
+  status_codes: ProductCodeDoc[];
+  request_example: string;
+  response_example: string;
+  curl_example: string;
+}
+
 export interface GlobalSettings {
   latency_min_ms: number;
   latency_max_ms: number;
@@ -251,9 +296,15 @@ export interface AccessLogEntry {
   event: string;
   method: string;
   path: string;
+  query?: string | null;
   status: number;
   code: unknown;
   duration: number;
+  duration_auth?: number | null;
+  duration_core?: number | null;
+  duration_latency?: number | null;
+  ip?: string | null;
+  client_id?: string | null;
   front: string;
   port: number;
   rpc?: string | null;

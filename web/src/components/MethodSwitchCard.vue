@@ -105,7 +105,7 @@ function submitLatency(): void {
             {{ latencyBadgeText }}
           </UiBadge>
         </div>
-        <p class="mt-1 font-mono text-xs text-slate-500">
+        <p class="mt-1 break-all font-mono text-xs text-slate-500">
           {{ item.method }}
         </p>
       </div>
@@ -129,33 +129,12 @@ function submitLatency(): void {
           {{ reason }}
         </li>
       </ul>
-      <div class="mt-2 flex items-center gap-3">
-        <button
-          type="button"
-          :data-testid="`method-goto-import-${item.method}`"
-          class="font-medium text-amber-900 underline underline-offset-2 hover:text-slate-900"
-          @click="emit('gotoImport', item)"
-        >
-          去导入
-        </button>
-      </div>
-    </div>
-
-    <div class="mt-3 flex items-center justify-end border-t border-slate-100 pt-2">
-      <UiButton
-        size="sm"
-        variant="ghost"
-        :test-id="`method-latency-btn-${item.method}`"
-        @click="latencyOpen = !latencyOpen"
-      >
-        {{ latencyOpen ? "收起时延" : "随机时延" }}
-      </UiButton>
     </div>
 
     <form
       v-if="latencyOpen"
       :data-testid="`method-latency-panel-${item.method}`"
-      class="mt-2 space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5"
+      class="mt-3 space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/80 p-3"
       @submit.prevent="submitLatency"
     >
       <label class="flex items-center justify-between gap-2 text-xs font-medium text-slate-700">
@@ -172,7 +151,7 @@ function submitLatency(): void {
           type="number"
           :min="0"
           :max="60000"
-          label="最小 (ms)"
+          label="最小延迟 (ms)"
           :test-id="`method-latency-min-${item.method}`"
           @update:model-value="(v) => (latencyDraft.min_ms = Number(v))"
         />
@@ -181,12 +160,12 @@ function submitLatency(): void {
           type="number"
           :min="0"
           :max="60000"
-          label="最大 (ms)"
+          label="最大延迟 (ms)"
           :test-id="`method-latency-max-${item.method}`"
           @update:model-value="(v) => (latencyDraft.max_ms = Number(v))"
         />
       </div>
-      <div class="flex justify-end">
+      <div class="flex justify-end pt-1">
         <UiButton
           type="submit"
           size="sm"
@@ -198,5 +177,25 @@ function submitLatency(): void {
         </UiButton>
       </div>
     </form>
+
+    <div class="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
+      <UiButton
+        v-if="!item.enabled && item.missing_preconditions.length > 0"
+        size="sm"
+        variant="secondary"
+        :test-id="`method-goto-import-${item.method}`"
+        @click="emit('gotoImport', item)"
+      >
+        去导入素材
+      </UiButton>
+      <UiButton
+        size="sm"
+        variant="secondary"
+        :test-id="`method-latency-btn-${item.method}`"
+        @click="latencyOpen = !latencyOpen"
+      >
+        {{ latencyOpen ? "收起时延" : "随机时延" }}
+      </UiButton>
+    </div>
   </UiCard>
 </template>

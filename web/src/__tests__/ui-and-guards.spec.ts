@@ -2,9 +2,9 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
 import { isAppMeta, isImageMeta, isPostsPage } from "../api/assets";
-import { isFrontDoc } from "../api/docs";
+import { isFrontDoc, isProductDoc } from "../api/docs";
 import { isEnvelopeProfilesResponse, isSecretMeta } from "../api/envelopes";
-import { isProductStatus } from "../api/fronts";
+import { isProductSample, isProductStatus } from "../api/fronts";
 import { isApiErrorBody, parseApiError } from "../api/http";
 import { isAccessLogEntry, isJobEntry } from "../api/logs";
 import {
@@ -17,6 +17,7 @@ import {
 import type { MethodStatus, ProductStatus } from "../api/types";
 import EnvelopeProductsSection from "../components/EnvelopeProductsSection.vue";
 import MethodSwitchCard from "../components/MethodSwitchCard.vue";
+import UiCodeBlock from "../components/ui/UiCodeBlock.vue";
 import UiSelect from "../components/ui/UiSelect.vue";
 
 describe("API type guards", () => {
@@ -380,6 +381,60 @@ describe("MethodSwitchCard & UiSelect", () => {
       sampleProducts[1],
       { enabled: true, min_ms: 80, max_ms: 250 },
     ]);
+
+    await wrapper
+      .get('[data-testid="product-samples-btn-30000105"]')
+      .trigger("click");
+    expect(wrapper.emitted("openSamples")?.[0]).toEqual([sampleProducts[0]]);
+  });
+
+  it("formats JSON inside UiCodeBlock and validates ProductSample / ProductDoc guards", () => {
+    expect(
+      isProductSample({
+        sample_id: "builtin:0",
+        source: "builtin",
+        result_code: 1000,
+        result_body: { vin: "LSVFA49J232037048" },
+      }),
+    ).toBe(true);
+
+    expect(
+      isProductDoc({
+        product_id: "30000105",
+        name: "车五项查询",
+        category: "vehicle_info",
+        category_label: "车辆基础与估值",
+        enabled: false,
+        sample_count: 50,
+        is_async: false,
+        method: "POST",
+        path: "/route.do",
+        summary: "车五项查询接口",
+        token_endpoint: "GET http://127.0.0.1:16010/getToken.do",
+        call_endpoint: "POST http://127.0.0.1:16010/route.do",
+        request_fields: [
+          { name: "license", required: true, field_type: "String", description: "车牌或车架号" },
+        ],
+        response_fields: [
+          { name: "vin", required: true, field_type: "String", description: "车辆识别代号" },
+        ],
+        status_codes: [{ code: "1000", description: "查询成功" }],
+        request_example: '{"productId":"30000105"}',
+        response_example: '{"resultCode":1000}',
+        curl_example: "curl ...",
+      }),
+    ).toBe(true);
+
+    const codeWrapper = mount(UiCodeBlock, {
+      props: {
+        code: '{"city":"hz","count":2}',
+        language: "json",
+        preTestId: "demo-pre",
+      },
+    });
+    expect(codeWrapper.get('[data-testid="demo-pre"]').text()).toContain(
+      '"city": "hz"',
+    );
   });
 
   it("emits selected value from UiSelect", async () => {

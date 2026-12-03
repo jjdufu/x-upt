@@ -32,7 +32,7 @@ function onChange(event: Event): void {
 </script>
 
 <template>
-  <label class="block">
+  <label class="block min-w-0">
     <span v-if="label" class="mb-1.5 block text-xs font-medium text-slate-700">
       {{ label }}
     </span>
@@ -41,7 +41,7 @@ function onChange(event: Event): void {
         :value="modelValue"
         :disabled="disabled"
         :data-testid="testId"
-        class="block w-full appearance-none rounded-lg border border-slate-200 bg-white py-1.5 pr-8 pl-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400"
+        class="block w-full cursor-pointer appearance-none rounded-lg border border-slate-300 bg-white py-1.5 pr-8 pl-3 text-sm text-slate-900 shadow-2xs transition-all duration-150 hover:border-slate-400 hover:bg-slate-50/40 focus:border-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900/12 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
         @change="onChange"
       >
         <option
@@ -53,7 +53,7 @@ function onChange(event: Event): void {
         </option>
       </select>
       <svg
-        class="pointer-events-none absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+        class="pointer-events-none absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2 text-slate-500"
         viewBox="0 0 20 20"
         fill="currentColor"
         aria-hidden="true"

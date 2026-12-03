@@ -32,16 +32,16 @@ function handleClick(event: MouseEvent): void {
     :type="type"
     :disabled="disabled || loading"
     :data-testid="testId"
-    class="inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
+    class="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border font-medium shadow-2xs transition-all duration-150 ease-out select-none hover:-translate-y-[0.5px] hover:shadow-xs focus-visible:ring-2 focus-visible:ring-slate-900/20 focus-visible:outline-none active:translate-y-[0.5px] active:scale-[0.97] active:shadow-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50"
     :class="[
       size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-sm',
       variant === 'primary'
-        ? 'bg-slate-900 text-white hover:bg-slate-800'
+        ? 'border-slate-900 bg-slate-900 text-white hover:border-slate-700 hover:bg-slate-800 active:bg-slate-950'
         : variant === 'danger'
-          ? 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+          ? 'border-rose-300 bg-rose-50 text-rose-700 hover:border-rose-400 hover:bg-rose-100 hover:text-rose-800 active:bg-rose-200/80'
           : variant === 'ghost'
-            ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+            ? 'border-slate-200 bg-slate-50/80 text-slate-700 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/80'
+            : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/80',
     ]"
     @click="handleClick"
   >

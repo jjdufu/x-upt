@@ -15,6 +15,8 @@ import type {
   MethodStatus,
   ProductBatchUpdatePayload,
   ProductCategory,
+  ProductSample,
+  ProductSampleCreatePayload,
   ProductStatus,
   ProductUpdatePayload,
 } from "./types";
@@ -96,6 +98,22 @@ export function updateEnvelopeProduct(
   );
 }
 
+export function isProductSample(value: unknown): value is ProductSample {
+  return (
+    isRecord(value) &&
+    isString(value.sample_id) &&
+    isString(value.source) &&
+    isNumber(value.result_code) &&
+    "result_body" in value
+  );
+}
+
+function isProductSampleListResponse(
+  value: unknown,
+): value is { items: ProductSample[] } {
+  return isRecord(value) && isArrayOf(value.items, isProductSample);
+}
+
 export function batchUpdateEnvelopeProducts(
   payload: ProductBatchUpdatePayload,
 ): Promise<{ items: ProductStatus[] }> {
@@ -103,6 +121,45 @@ export function batchUpdateEnvelopeProducts(
     method: "PUT",
     body: payload,
   });
+}
+
+export function fetchProductSamples(
+  productId: string,
+): Promise<{ items: ProductSample[] }> {
+  return requestJson(
+    `/api/v1/envelope-products/${encodeURIComponent(productId)}/samples`,
+    isProductSampleListResponse,
+  );
+}
+
+export function createProductSample(
+  productId: string,
+  payload: ProductSampleCreatePayload,
+): Promise<ProductSample> {
+  return requestJson(
+    `/api/v1/envelope-products/${encodeURIComponent(productId)}/samples`,
+    isProductSample,
+    { method: "POST", body: payload },
+  );
+}
+
+export function deleteProductSample(
+  productId: string,
+  sampleId: string,
+): Promise<ProductStatus> {
+  return requestJson(
+    `/api/v1/envelope-products/${encodeURIComponent(productId)}/samples/${encodeURIComponent(sampleId)}`,
+    isProductStatus,
+    { method: "DELETE" },
+  );
+}
+
+export function resetProductSamples(productId: string): Promise<ProductStatus> {
+  return requestJson(
+    `/api/v1/envelope-products/${encodeURIComponent(productId)}/samples/reset`,
+    isProductStatus,
+    { method: "POST" },
+  );
 }
 
 export function fetchFronts(): Promise<{ items: FrontStatus[] }> {

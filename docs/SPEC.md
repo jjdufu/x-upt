@@ -101,6 +101,8 @@ x-upt version
 | `business_methods` | `method` | `x_upt.posts.search`、`x_upt.photos.render`、`x_upt.imgdef.compare` 三行开关状态（初始 `enabled = 0`）及单接口独立随机时延字段 `latency_enabled`、`latency_min_ms`、`latency_max_ms` |
 | `fronts` | `name` | 15 个接入面的 `enabled`（初始 `0`）、`host`（默认 `0.0.0.0`）、`port`（默认建议端口 `16000`–`16008` 与 `16010`–`16015`）、`http2`、`h2c`（仅 `grpc` 默认 `true`）、`expire_minutes`（默认 30 分钟）、`auth_methods_json`、TLS PEM（`cert_pem`、`key_pem`、`client_ca_pem`）、`ws_max_conn`（默认 1024）、`ws_ping_secs`（默认 30 秒）、`job_workers`（默认 4）及接入面级独立时延字段 `latency_*` |
 | `envelope_products` | `product_id` | 64 项信封业务产品接口（`30000101`–`30000164`）的独立启停开关 `enabled`（初始 `0`）与独立随机时延 `latency_enabled`、`latency_min_ms`、`latency_max_ms` |
+| `envelope_product_deleted_builtins` | `(product_id, sample_idx)` | 记录各信封业务产品被手动移除的内置预设样本下标（`0`–`49`） |
+| `envelope_product_samples` | `id` | 用户在控制台新增的自定义业务响应样本（`product_id`、`result_code`、`result_body_json`、`created_at`） |
 | `images` | `id` | 导入图片唯一 ID、安全单层 `filename`、所属场景 `scene`（`article_cover` \| `avatar` \| `banner`）、`mime`、`width`、`height`、`size`、导入时预计算的 64 位感知哈希 `ahash_u64`、`<data-dir>/images/` 下的存储文件名与创建时间 |
 | `posts` | `id` | 帖子 `id`（`u64`）、作者 `user_id`（`u64`）、`title`、`body` |
 | `apps` | `client_id` | `client_id`（`1`–`64` 字符）、`client_secret`（`8`–`128` 字节）、显示名 `name`、可选 JWT 非对称验签公钥 `rsa_public_pem`、授权方法数组 `methods_json`、`created_at` |
@@ -130,14 +132,14 @@ x-upt version
 | 健康与会话 | `GET /health`、`GET /api/v1/auth/session`、`POST /api/v1/auth/login`、`POST /api/v1/auth/logout` | 服务探活与可选 `--admin-token` 会话登录/登出 |
 | 状态与全局参数 | `GET /api/v1/status`、`GET /api/v1/settings`、`PUT /api/v1/settings` | 汇总 3 个子接口与 15 个接入面的开启状态、`can_enable`、`missing_preconditions`、素材计数及全局延迟/TTL 参数 |
 | 业务子接口开关与时延 | `POST /api/v1/methods/{method}/enable`、`POST /api/v1/methods/{method}/disable`、`PUT /api/v1/methods/{method}/latency` | 前置门控开启/关闭 3 个业务子接口及独立配置单接口随机时延（冲突返回 `409`） |
-| 信封业务产品接口 | `GET /api/v1/envelope-products`、`PUT /api/v1/envelope-products/batch`、`PUT /api/v1/envelope-products/{product_id}` | 查询、单条或按分类批量修改 64 项模拟业务产品接口的独立开关与随机时延 |
+| 信封业务产品接口 | `GET /api/v1/envelope-products`、`PUT /api/v1/envelope-products/batch`、`PUT /api/v1/envelope-products/{product_id}`、`GET/POST /api/v1/envelope-products/{product_id}/samples`、`DELETE /api/v1/envelope-products/{product_id}/samples/{sample_id}`、`POST /api/v1/envelope-products/{product_id}/samples/reset` | 查询、单条或批量修改 64 项模拟业务产品接口开关与随机时延，展示、按条删除、新增及一键恢复默认 50 条模拟样本 |
 | 接入面配置与开关 | `GET /api/v1/fronts`、`PUT /api/v1/fronts/{front}`、`POST /api/v1/fronts/{front}/enable`、`POST /api/v1/fronts/{front}/disable` | 修改接入面 `host:port`、TLS PEM、允许鉴权列表、接入面级独立时延及热绑定/热卸载端口 |
 | 基准图片库 | `GET /api/v1/images`、`POST /api/v1/images`、`GET /api/v1/images/{id}/raw`、`DELETE /api/v1/images/{id}` | 上传 PNG/JPEG/GIF 场景图片（自动校验尺寸与计算 64 位 `aHash`）、原图预览与受门控保护的删除 |
 | 帖子数据集 | `GET /api/v1/posts`、`POST /api/v1/posts`、`POST /api/v1/posts/import`、`PUT /api/v1/posts/{id}`、`DELETE /api/v1/posts/{id}` | 单条维护或 JSON 数组批量导入帖子记录 |
 | 应用凭据 | `GET /api/v1/apps`、`POST /api/v1/apps`、`PUT /api/v1/apps/{client_id}`、`DELETE /api/v1/apps/{client_id}` | 管理核心接入面调用方凭据、RSA 公钥与方法授权（列表接口脱敏 `client_secret`） |
 | 信封密钥与画像 | `GET/POST /api/v1/envelopes/secrets`、`DELETE /api/v1/envelopes/secrets/{name}`、`GET/PUT /api/v1/envelopes/{front}/profiles` | 上传或生成合规信封密钥（仅回显指纹与公钥）并配置 6 个信封面画像 |
-| 在线文档与契约 | `GET /api/v1/docs/fronts`、`GET /api/v1/contracts/{name}` | 获取实时端口在线调用文档，下载 `grpc.proto`、`grpc.fds`、`soap.wsdl`、`graphql.sdl`、`upstream-openapi.json` |
-| 日志与任务队列 | `GET /api/v1/logs/recent`、`GET /api/v1/jobs` | 查询内存环形缓冲中最近的脱敏 `access_log` 记录与 `job` 面任务状态 |
+| 在线文档与契约 | `GET /api/v1/docs/fronts`、`GET /api/v1/docs/products`、`GET /api/v1/contracts/{name}` | 获取 15 个协议面与 64 项业务产品全量内嵌在线文档，下载 `grpc.proto`、`grpc.fds`、`soap.wsdl`、`graphql.sdl`、`upstream-openapi.json` |
+| 日志与任务队列 | `GET /api/v1/logs/recent`、`GET /api/v1/jobs` | 按全文关键词、接入面、请求方法、状态码与流水号查询脱敏 `access_log` 记录及 `job` 面任务状态 |
 
 ---
 

@@ -14,7 +14,7 @@ withDefaults(
     open: boolean;
     title: string;
     description?: string;
-    maxWidth?: "md" | "lg" | "xl";
+    maxWidth?: "md" | "lg" | "xl" | "2xl";
     testId?: string;
   }>(),
   {
@@ -36,20 +36,22 @@ function onOpenChange(next: boolean): void {
 <template>
   <DialogRoot :open="open" @update:open="onOpenChange">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px]" />
+      <DialogOverlay class="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-[1px]" />
       <DialogContent
         :data-testid="testId"
-        class="fixed top-1/2 left-1/2 z-50 max-h-[88vh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-xl focus:outline-none"
+        class="fixed top-1/2 left-1/2 z-50 max-h-[88vh] w-[calc(100vw-1.5rem)] -translate-x-1/2 -translate-y-1/2 overflow-x-hidden overflow-y-auto rounded-xl border border-slate-300 bg-white p-5 shadow-xl focus:outline-none sm:p-6"
         :class="
           maxWidth === 'md'
             ? 'max-w-md'
             : maxWidth === 'xl'
               ? 'max-w-3xl'
-              : 'max-w-xl'
+              : maxWidth === '2xl'
+                ? 'max-w-5xl'
+                : 'max-w-xl'
         "
       >
         <div class="mb-4 flex items-start justify-between gap-4">
-          <div>
+          <div class="min-w-0">
             <DialogTitle class="text-base font-semibold text-slate-900">
               {{ title }}
             </DialogTitle>
@@ -61,7 +63,7 @@ function onOpenChange(next: boolean): void {
             </DialogDescription>
           </div>
           <DialogClose
-            class="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-slate-500 transition-all duration-150 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 active:scale-95"
             aria-label="关闭"
           >
             <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">

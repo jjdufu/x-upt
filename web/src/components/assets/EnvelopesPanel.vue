@@ -10,6 +10,7 @@ import {
 } from "../../api/envelopes";
 import { ApiRequestError } from "../../api/http";
 import type { SecretMeta, SecretUpsertPayload } from "../../api/types";
+import { copyTextSafe } from "../../composables/useClipboard";
 import { useToast } from "../../composables/useToast";
 import UiBadge from "../ui/UiBadge.vue";
 import UiButton from "../ui/UiButton.vue";
@@ -24,35 +25,35 @@ const props = defineProps<{
 const { push } = useToast();
 
 const envelopeFrontOptions = [
-  { value: "envelope_token_plain", label: "envelope_token_plain" },
-  { value: "envelope_token_crypt", label: "envelope_token_crypt" },
-  { value: "envelope_sign_plain", label: "envelope_sign_plain" },
-  { value: "envelope_sign_crypt", label: "envelope_sign_crypt" },
-  { value: "envelope_cred_plain", label: "envelope_cred_plain" },
-  { value: "envelope_cred_crypt", label: "envelope_cred_crypt" },
+  { value: "envelope_token_plain", label: "envelope_token_plain（换票 · 明文）" },
+  { value: "envelope_token_crypt", label: "envelope_token_crypt（换票 · 密文）" },
+  { value: "envelope_sign_plain", label: "envelope_sign_plain（验签 · 明文）" },
+  { value: "envelope_sign_crypt", label: "envelope_sign_crypt（验签 · 密文）" },
+  { value: "envelope_cred_plain", label: "envelope_cred_plain（凭据 · 明文）" },
+  { value: "envelope_cred_crypt", label: "envelope_cred_crypt（凭据 · 密文）" },
 ] as const;
 
 const modeOptions = [
-  { value: "generate", label: "随机生成" },
-  { value: "manual", label: "手动录入" },
+  { value: "generate", label: "自动随机生成" },
+  { value: "manual", label: "手动录入材料" },
 ] as const;
 
 const generatePresets = [
-  { value: "aes_128", label: "AES-128 (16B)" },
-  { value: "aes_256", label: "AES-256 (32B)" },
-  { value: "sm4", label: "SM4 (16B)" },
-  { value: "des", label: "DES (8B)" },
-  { value: "3des", label: "3DES (24B)" },
-  { value: "hmac_sha256", label: "HMAC (32B)" },
-  { value: "rsa_2048", label: "RSA-2048" },
-  { value: "sm2", label: "SM2" },
-  { value: "text", label: "随机口令文本" },
+  { value: "aes_128", label: "AES-128 对称密钥 (16 字节)" },
+  { value: "aes_256", label: "AES-256 对称密钥 (32 字节)" },
+  { value: "sm4", label: "国密 SM4 对称密钥 (16 字节)" },
+  { value: "des", label: "DES 对称密钥 (8 字节)" },
+  { value: "3des", label: "3DES 对称密钥 (24 字节)" },
+  { value: "hmac_sha256", label: "HMAC 签名密钥 (32 字节)" },
+  { value: "rsa_2048", label: "RSA-2048 非对称密钥对" },
+  { value: "sm2", label: "国密 SM2 非对称密钥对" },
+  { value: "text", label: "随机静态口令文本" },
 ] as const;
 
 const secretKindOptions = [
-  { value: "text", label: "UTF-8 文本 (text)" },
-  { value: "bytes_hex", label: "十六进制字节 (bytes_hex)" },
-  { value: "pem", label: "PEM 密钥 (pem)" },
+  { value: "text", label: "UTF-8 明文凭据" },
+  { value: "bytes_hex", label: "十六进制原始字节" },
+  { value: "pem", label: "PEM 公私钥文本" },
 ] as const;
 
 const secretsLoading = ref(false);
@@ -95,7 +96,7 @@ async function loadSecrets(): Promise<void> {
     const res = await fetchEnvelopeSecrets();
     secrets.value = res.items;
   } catch (err) {
-    push(err instanceof ApiRequestError ? err.message : "读取失败", "error");
+    push(err instanceof ApiRequestError ? err.message : "密钥读取失败", "error");
   } finally {
     secretsLoading.value = false;
   }
@@ -104,7 +105,7 @@ async function loadSecrets(): Promise<void> {
 async function handleSaveSecret(): Promise<void> {
   const name = secretForm.name.trim();
   if (!name) {
-    push("密钥名称为空", "error");
+    push("请填写密钥名称", "error");
     return;
   }
   secretSaving.value = true;
@@ -123,7 +124,7 @@ async function handleSaveSecret(): Promise<void> {
     await upsertEnvelopeSecret(payload);
     secretForm.name = "";
     secretForm.value = "";
-    push("已保存", "success");
+    push("信封密钥已保存", "success");
     await loadSecrets();
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "保存失败", "error");
@@ -135,20 +136,16 @@ async function handleSaveSecret(): Promise<void> {
 async function handleDeleteSecret(name: string): Promise<void> {
   try {
     await deleteEnvelopeSecret(name);
-    push("已删除", "info");
+    push("密钥已删除", "info");
     await loadSecrets();
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "删除失败", "error");
   }
 }
 
-async function copyText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    push("已复制", "success");
-  } catch {
-    push("复制失败", "error");
-  }
+async function copyPublicMaterial(text: string): Promise<void> {
+  const ok = await copyTextSafe(text);
+  push(ok ? "公开密钥已复制" : "复制失败", ok ? "success" : "error");
 }
 
 async function loadProfiles(): Promise<void> {
@@ -163,17 +160,26 @@ async function loadProfiles(): Promise<void> {
   }
 }
 
+function formatProfilesJson(): void {
+  try {
+    const parsed: unknown = JSON.parse(profilesJson.value);
+    profilesJson.value = JSON.stringify(parsed, null, 2);
+  } catch {
+    push("当前内容不是合法的 JSON 数组", "error");
+  }
+}
+
 async function handleSaveProfiles(): Promise<void> {
   profilesSaving.value = true;
   try {
     const parsed: unknown = JSON.parse(profilesJson.value);
     if (!Array.isArray(parsed)) {
-      push("画像须为 JSON 数组", "error");
+      push("画像配置须为 JSON 数组", "error");
       return;
     }
     const res = await replaceEnvelopeProfiles(selectedFront.value, parsed);
     profilesJson.value = JSON.stringify(res.profiles, null, 2);
-    push("已保存", "success");
+    push("信封画像已保存", "success");
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "画像保存失败", "error");
   } finally {
@@ -188,10 +194,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="grid gap-6 lg:grid-cols-2">
-    <UiCard title="信封密钥">
+  <div class="grid min-w-0 gap-6 lg:grid-cols-2">
+    <UiCard title="信封密钥管理">
       <template #actions>
-        <UiButton size="sm" :loading="secretsLoading" @click="loadSecrets">
+        <UiButton size="sm" variant="secondary" :loading="secretsLoading" @click="loadSecrets">
           刷新
         </UiButton>
       </template>
@@ -207,7 +213,7 @@ onMounted(() => {
           <UiInput
             v-model="secretForm.name"
             label="密钥名称"
-            placeholder="aes.key"
+            placeholder="输入唯一密钥名称"
             test-id="secret-name-input"
           />
         </div>
@@ -221,8 +227,8 @@ onMounted(() => {
           />
           <UiInput
             v-model="secretForm.generateCustom"
-            label="生成参数"
-            placeholder="aes_128"
+            label="生成标识"
+            placeholder="输入算法生成标识"
             test-id="secret-generate-input"
           />
         </div>
@@ -231,7 +237,7 @@ onMounted(() => {
           <UiSelect
             v-model="secretForm.secretKind"
             :options="secretKindOptions"
-            label="密钥类型"
+            label="密钥编码类型"
             test-id="secret-kind-select"
           />
           <label class="block">
@@ -239,9 +245,9 @@ onMounted(() => {
             <textarea
               v-model="secretForm.value"
               rows="3"
-              placeholder="00112233445566778899aabbccddeeff"
+              placeholder="输入文本口令、十六进制字节或 PEM 公私钥"
               data-testid="secret-value-input"
-              class="block w-full rounded-lg border border-slate-200 bg-white p-2 font-mono text-xs focus:border-slate-900 focus:outline-none"
+              class="ui-textarea font-mono text-xs"
             />
           </label>
         </div>
@@ -254,7 +260,7 @@ onMounted(() => {
             :loading="secretSaving"
             test-id="secret-submit-btn"
           >
-            {{ secretForm.mode === "generate" ? "生成密钥" : "保存" }}
+            {{ secretForm.mode === "generate" ? "生成密钥" : "保存密钥" }}
           </UiButton>
         </div>
       </form>
@@ -263,38 +269,38 @@ onMounted(() => {
         暂无信封密钥
       </div>
 
-      <div v-else class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+      <div v-else class="min-w-0">
+        <table class="w-full table-fixed divide-y divide-slate-200 text-left text-xs">
           <thead class="bg-slate-50 text-slate-600">
             <tr>
               <th class="px-2.5 py-2 font-medium">名称</th>
-              <th class="px-2.5 py-2 font-medium">类型</th>
-              <th class="px-2.5 py-2 font-medium">长度</th>
-              <th class="px-2.5 py-2 font-medium">指纹</th>
-              <th class="px-2.5 py-2 text-right font-medium">操作</th>
+              <th class="w-24 px-2.5 py-2 font-medium">类型</th>
+              <th class="w-16 px-2.5 py-2 font-medium">长度</th>
+              <th class="w-28 px-2.5 py-2 font-medium">指纹</th>
+              <th class="w-32 px-2.5 py-2 text-right font-medium">操作</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
             <tr v-for="s in secrets" :key="s.name" :data-testid="`secret-row-${s.name}`">
-              <td class="px-2.5 py-2 font-mono font-medium text-slate-900">
+              <td class="truncate px-2.5 py-2 font-mono font-medium text-slate-900">
                 {{ s.name }}
               </td>
               <td class="px-2.5 py-2">
                 <UiBadge tone="neutral">{{ s.secret_kind }}</UiBadge>
               </td>
               <td class="px-2.5 py-2 font-mono text-slate-600">{{ s.byte_len }} B</td>
-              <td class="max-w-[120px] truncate px-2.5 py-2 font-mono text-slate-500" :title="s.fingerprint">
+              <td class="truncate px-2.5 py-2 font-mono text-slate-500" :title="s.fingerprint">
                 {{ s.fingerprint }}
               </td>
               <td class="px-2.5 py-2 text-right">
-                <div class="inline-flex items-center gap-1">
+                <div class="inline-flex items-center justify-end gap-1.5">
                   <UiButton
                     v-if="s.public_material"
                     size="sm"
-                    variant="ghost"
-                    @click="copyText(s.public_material)"
+                    variant="secondary"
+                    @click="copyPublicMaterial(s.public_material)"
                   >
-                    复制
+                    复制公钥
                   </UiButton>
                   <UiButton
                     size="sm"
@@ -312,12 +318,40 @@ onMounted(() => {
       </div>
     </UiCard>
 
-    <UiCard title="信封画像">
+    <UiCard title="自定义信封画像">
       <template #actions>
-        <div class="flex items-center gap-2">
-          <UiButton size="sm" :loading="profilesLoading" @click="loadProfiles">
+        <div class="flex flex-wrap items-center gap-2">
+          <UiButton size="sm" variant="secondary" @click="formatProfilesJson">
+            格式化 JSON
+          </UiButton>
+          <UiButton size="sm" variant="secondary" :loading="profilesLoading" @click="loadProfiles">
             刷新
           </UiButton>
+        </div>
+      </template>
+
+      <div class="flex flex-1 flex-col space-y-3">
+        <UiSelect
+          v-model="selectedFront"
+          :options="envelopeFrontOptions"
+          label="目标信封接入面"
+          test-id="envelope-front-select"
+        />
+
+        <label class="block flex-1">
+          <span class="mb-1.5 block text-xs font-medium text-slate-700">
+            画像配置 JSON 数组（支持单画像 enabled 与 latency 字段）
+          </span>
+          <textarea
+            v-model="profilesJson"
+            rows="14"
+            placeholder="[]"
+            data-testid="envelope-profiles-editor"
+            class="ui-textarea font-mono text-xs leading-relaxed"
+          />
+        </label>
+
+        <div class="mt-auto flex justify-end border-t border-slate-100 pt-3">
           <UiButton
             size="sm"
             variant="primary"
@@ -325,31 +359,9 @@ onMounted(() => {
             test-id="envelope-profiles-save"
             @click="handleSaveProfiles"
           >
-            保存
+            保存画像配置
           </UiButton>
         </div>
-      </template>
-
-      <div class="space-y-3">
-        <UiSelect
-          v-model="selectedFront"
-          :options="envelopeFrontOptions"
-          label="目标信封面"
-          test-id="envelope-front-select"
-        />
-
-        <label class="block">
-          <span class="mb-1.5 block text-xs font-medium text-slate-700">
-            画像配置 JSON 数组
-          </span>
-          <textarea
-            v-model="profilesJson"
-            rows="16"
-            placeholder="[]"
-            data-testid="envelope-profiles-editor"
-            class="block w-full rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-900 focus:border-slate-900 focus:bg-white focus:outline-none"
-          />
-        </label>
       </div>
     </UiCard>
   </div>

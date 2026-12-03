@@ -13,9 +13,9 @@ import UiSelect from "../ui/UiSelect.vue";
 const { push } = useToast();
 
 const sceneOptions = [
-  { value: "article_cover", label: "文章封面 (article_cover)" },
-  { value: "avatar", label: "用户头像 (avatar)" },
-  { value: "banner", label: "横幅海报 (banner)" },
+  { value: "article_cover", label: "文章封面" },
+  { value: "avatar", label: "用户头像" },
+  { value: "banner", label: "横幅海报" },
 ] as const;
 
 const filterOptions = [
@@ -60,6 +60,16 @@ function parseScene(raw: string): ImageScene {
   return "article_cover";
 }
 
+function sceneLabel(scene: ImageScene): string {
+  if (scene === "avatar") {
+    return "用户头像";
+  }
+  if (scene === "banner") {
+    return "横幅海报";
+  }
+  return "文章封面";
+}
+
 async function loadImages(): Promise<void> {
   loading.value = true;
   try {
@@ -69,7 +79,7 @@ async function loadImages(): Promise<void> {
       res.items.some((item) => item.id === id),
     );
   } catch (err) {
-    push(err instanceof ApiRequestError ? err.message : "读取失败", "error");
+    push(err instanceof ApiRequestError ? err.message : "图片列表读取失败", "error");
   } finally {
     loading.value = false;
   }
@@ -100,10 +110,10 @@ async function handleUpload(): Promise<void> {
     if (fileInputRef.value) {
       fileInputRef.value.value = "";
     }
-    push("导入成功", "success");
+    push("图片导入成功", "success");
     await loadImages();
   } catch (err) {
-    push(err instanceof ApiRequestError ? err.message : "导入失败", "error");
+    push(err instanceof ApiRequestError ? err.message : "图片导入失败", "error");
   } finally {
     uploading.value = false;
   }
@@ -113,7 +123,7 @@ async function handleDeleteOne(id: string): Promise<void> {
   deleting.value = true;
   try {
     await deleteImage(id);
-    push("已删除", "info");
+    push("图片已删除", "info");
     await loadImages();
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "删除失败", "error");
@@ -132,10 +142,10 @@ async function handleBatchDelete(): Promise<void> {
       await deleteImage(id);
     }
     selectedIds.value = [];
-    push("已删除", "info");
+    push("已批量删除选中图片", "info");
     await loadImages();
   } catch (err) {
-    push(err instanceof ApiRequestError ? err.message : "删除失败", "error");
+    push(err instanceof ApiRequestError ? err.message : "批量删除失败", "error");
     await loadImages();
   } finally {
     deleting.value = false;
@@ -166,10 +176,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="min-w-0 space-y-4">
     <UiCard title="图片导入">
       <div
-        class="grid gap-4 md:grid-cols-[220px_1fr_auto] md:items-end"
+        class="grid min-w-0 gap-4 md:grid-cols-[220px_minmax(0,1fr)_auto] md:items-end"
         @dragover.prevent
         @drop.prevent="onDropFiles"
       >
@@ -181,9 +191,9 @@ onMounted(() => {
           @update:model-value="(v) => (selectedScene = parseScene(v))"
         />
 
-        <label class="block">
+        <label class="block min-w-0">
           <span class="mb-1.5 block text-xs font-medium text-slate-700">
-            图片文件 (PNG / JPEG / GIF / WebP)
+            选择图片文件（支持 PNG / JPEG / GIF / WebP）
           </span>
           <input
             ref="fileInputRef"
@@ -191,14 +201,14 @@ onMounted(() => {
             multiple
             accept="image/png,image/jpeg,image/gif,image/webp"
             data-testid="image-file-input"
-            class="block w-full rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-slate-900 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white hover:border-slate-400"
+            class="block w-full cursor-pointer rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 transition-colors file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-slate-900 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white hover:border-slate-400"
             @change="onFilesChanged"
           />
         </label>
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-center justify-end gap-2">
           <span v-if="pendingFiles.length > 0" class="text-xs text-slate-500">
-            {{ pendingFiles.length }} 张待传
+            待导入 {{ pendingFiles.length }} 张
           </span>
           <UiButton
             variant="primary"
@@ -207,7 +217,7 @@ onMounted(() => {
             test-id="image-upload-btn"
             @click="handleUpload"
           >
-            导入
+            导入图片
           </UiButton>
         </div>
       </div>
@@ -219,7 +229,7 @@ onMounted(() => {
           <UiBadge tone="neutral">封面 {{ sceneCounts.cover }}</UiBadge>
           <UiBadge tone="neutral">头像 {{ sceneCounts.avatar }}</UiBadge>
           <UiBadge tone="neutral">横幅 {{ sceneCounts.banner }}</UiBadge>
-          <div class="w-44">
+          <div class="w-36">
             <UiSelect
               v-model="filterScene"
               :options="filterOptions"
@@ -234,9 +244,9 @@ onMounted(() => {
             test-id="image-batch-delete"
             @click="handleBatchDelete"
           >
-            删除 ({{ selectedIds.length }})
+            批量删除 ({{ selectedIds.length }})
           </UiButton>
-          <UiButton size="sm" :loading="loading" @click="loadImages">
+          <UiButton size="sm" variant="secondary" :loading="loading" @click="loadImages">
             刷新
           </UiButton>
         </div>
@@ -254,7 +264,7 @@ onMounted(() => {
           v-for="img in filteredImages"
           :key="img.id"
           :data-testid="`image-item-${img.id}`"
-          class="overflow-hidden rounded-lg border border-slate-200 bg-white"
+          class="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs transition-colors hover:border-slate-300"
         >
           <div class="relative aspect-video bg-slate-100">
             <img
@@ -266,26 +276,26 @@ onMounted(() => {
             <input
               type="checkbox"
               :checked="selectedIds.includes(img.id)"
-              class="absolute top-2 left-2 h-4 w-4 rounded border-slate-300"
+              class="absolute top-2 left-2 h-4 w-4 cursor-pointer rounded border-slate-300"
               :aria-label="img.filename"
               @change="toggleSelect(img.id)"
             />
           </div>
-          <div class="space-y-1.5 p-3 text-xs">
+          <div class="flex flex-1 flex-col p-3 text-xs">
             <div class="flex items-center justify-between gap-2">
               <span class="truncate font-medium text-slate-900" :title="img.filename">
                 {{ img.filename }}
               </span>
-              <UiBadge tone="info">{{ img.scene }}</UiBadge>
+              <UiBadge tone="info">{{ sceneLabel(img.scene) }}</UiBadge>
             </div>
-            <div class="flex items-center justify-between text-slate-500">
+            <div class="mt-1.5 flex items-center justify-between text-slate-500">
               <span>{{ img.width }}×{{ img.height }}</span>
               <span>{{ formatBytes(img.size) }}</span>
             </div>
-            <div class="flex items-center justify-between gap-2 pt-1">
-              <code class="truncate text-[11px] text-slate-500" :title="img.ahash">
-                aHash {{ img.ahash }}
-              </code>
+            <p class="mt-1 truncate font-mono text-[11px] text-slate-500" :title="img.ahash">
+              aHash {{ img.ahash }}
+            </p>
+            <div class="mt-auto flex justify-end border-t border-slate-100 pt-2.5">
               <UiButton
                 size="sm"
                 variant="danger"

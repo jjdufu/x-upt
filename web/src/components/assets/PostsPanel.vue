@@ -20,14 +20,15 @@ import UiInput from "../ui/UiInput.vue";
 const { push } = useToast();
 
 const loading = ref(false);
+const saving = ref(false);
+const importing = ref(false);
 const keyword = ref("");
 const page = ref(1);
-const pageSize = ref(50);
+const pageSize = 50;
 const total = ref(0);
 const items = ref<PostRecord[]>([]);
 
 const editOpen = ref(false);
-const saving = ref(false);
 const editingId = ref<number | null>(null);
 const postForm = reactive({
   id: "",
@@ -37,27 +38,26 @@ const postForm = reactive({
 });
 
 const importOpen = ref(false);
-const importing = ref(false);
 const importJsonText = ref("");
 
 function isPostInputItem(value: unknown): value is PostInput {
-  if (!isRecord(value)) {
-    return false;
-  }
-  if (value.id !== undefined && !isNumber(value.id)) {
-    return false;
-  }
-  return isNumber(value.userId) && isString(value.title) && isString(value.body);
+  return (
+    isRecord(value) &&
+    (value.id === undefined || isNumber(value.id)) &&
+    isNumber(value.userId) &&
+    isString(value.title) &&
+    isString(value.body)
+  );
 }
 
 async function loadPosts(): Promise<void> {
   loading.value = true;
   try {
-    const res = await fetchPosts(page.value, pageSize.value, keyword.value.trim());
+    const res = await fetchPosts(page.value, pageSize, keyword.value);
     items.value = res.items;
     total.value = res.total;
   } catch (err) {
-    push(err instanceof ApiRequestError ? err.message : "读取失败", "error");
+    push(err instanceof ApiRequestError ? err.message : "帖子读取失败", "error");
   } finally {
     loading.value = false;
   }
@@ -98,7 +98,7 @@ async function handleSavePost(): Promise<void> {
       await updatePost(editingId.value, payload);
     }
     editOpen.value = false;
-    push("已保存", "success");
+    push("帖子已保存", "success");
     await loadPosts();
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "保存失败", "error");
@@ -110,7 +110,7 @@ async function handleSavePost(): Promise<void> {
 async function handleDeletePost(id: number): Promise<void> {
   try {
     await deletePost(id);
-    push("已删除", "info");
+    push("帖子已删除", "info");
     await loadPosts();
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "删除失败", "error");
@@ -124,6 +124,15 @@ async function onJsonFileSelected(event: Event): Promise<void> {
   }
 }
 
+function formatImportJson(): void {
+  try {
+    const parsed: unknown = JSON.parse(importJsonText.value);
+    importJsonText.value = JSON.stringify(parsed, null, 2);
+  } catch {
+    push("请输入合法的 JSON 数组", "error");
+  }
+}
+
 async function handleBatchImport(): Promise<void> {
   importing.value = true;
   try {
@@ -134,13 +143,13 @@ async function handleBatchImport(): Promise<void> {
         ? parsed.items
         : null;
     if (!arr || !arr.every(isPostInputItem)) {
-      push("JSON 格式不匹配", "error");
+      push("JSON 结构须为包含 userId、title、body 的数组", "error");
       return;
     }
     await importPosts(arr);
     importOpen.value = false;
     importJsonText.value = "";
-    push("导入成功", "success");
+    push("批量导入成功", "success");
     await loadPosts();
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "导入失败", "error");
@@ -160,7 +169,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="min-w-0 space-y-4">
     <UiCard title="帖子数据">
       <template #actions>
         <div class="flex flex-wrap items-center gap-2">
@@ -169,19 +178,19 @@ onMounted(() => {
             <UiInput
               v-model="keyword"
               type="search"
-              placeholder="gRPC"
+              placeholder="输入标题或正文关键词"
               test-id="post-keyword-input"
               @keyup.enter="handleSearch"
             />
           </div>
-          <UiButton size="sm" test-id="post-refresh-btn" :loading="loading" @click="handleSearch">
-            刷新
+          <UiButton size="sm" variant="secondary" test-id="post-refresh-btn" :loading="loading" @click="handleSearch">
+            搜索
           </UiButton>
-          <UiButton size="sm" test-id="post-import-open" @click="importOpen = true">
+          <UiButton size="sm" variant="secondary" test-id="post-import-open" @click="importOpen = true">
             批量导入
           </UiButton>
           <UiButton size="sm" variant="primary" test-id="post-create-open" @click="openCreate">
-            新建
+            新建帖子
           </UiButton>
         </div>
       </template>
@@ -190,50 +199,74 @@ onMounted(() => {
         暂无帖子记录
       </div>
 
-      <div v-else class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
-          <thead class="bg-slate-50 text-slate-600">
-            <tr>
-              <th class="px-3 py-2 font-medium">ID</th>
-              <th class="px-3 py-2 font-medium">用户 ID</th>
-              <th class="px-3 py-2 font-medium">标题</th>
-              <th class="px-3 py-2 font-medium">正文摘要</th>
-              <th class="px-3 py-2 text-right font-medium">操作</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            <tr v-for="p in items" :key="p.id" :data-testid="`post-row-${p.id}`">
-              <td class="px-3 py-2 font-mono text-slate-700">{{ p.id }}</td>
-              <td class="px-3 py-2 font-mono text-slate-700">{{ p.userId }}</td>
-              <td class="max-w-xs truncate px-3 py-2 font-medium text-slate-900">
-                {{ p.title }}
-              </td>
-              <td class="max-w-md truncate px-3 py-2 text-slate-500">
-                {{ p.body }}
-              </td>
-              <td class="px-3 py-2 text-right">
-                <div class="inline-flex items-center gap-1.5">
-                  <UiButton
-                    size="sm"
-                    variant="ghost"
-                    :test-id="`post-edit-${p.id}`"
-                    @click="openEdit(p)"
-                  >
-                    编辑
-                  </UiButton>
-                  <UiButton
-                    size="sm"
-                    variant="danger"
-                    :test-id="`post-delete-${p.id}`"
-                    @click="handleDeletePost(p.id)"
-                  >
-                    删除
-                  </UiButton>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div v-else class="min-w-0">
+        <div class="space-y-2.5 md:hidden">
+          <div
+            v-for="p in items"
+            :key="`m-${p.id}`"
+            class="flex flex-col rounded-lg border border-slate-200 bg-white p-3 text-xs"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-slate-900">#{{ p.id }} · {{ p.title }}</span>
+              <UiBadge tone="neutral">作者 {{ p.userId }}</UiBadge>
+            </div>
+            <p class="mt-1 break-words text-slate-600">{{ p.body }}</p>
+            <div class="mt-auto flex justify-end gap-2 pt-2.5">
+              <UiButton size="sm" variant="secondary" @click="openEdit(p)">
+                编辑
+              </UiButton>
+              <UiButton size="sm" variant="danger" @click="handleDeletePost(p.id)">
+                删除
+              </UiButton>
+            </div>
+          </div>
+        </div>
+
+        <div class="hidden min-w-0 md:block">
+          <table class="w-full table-fixed divide-y divide-slate-200 text-left text-xs">
+            <thead class="bg-slate-50 text-slate-600">
+              <tr>
+                <th class="w-20 px-3 py-2 font-medium">编号</th>
+                <th class="w-24 px-3 py-2 font-medium">作者编号</th>
+                <th class="w-64 px-3 py-2 font-medium">标题</th>
+                <th class="px-3 py-2 font-medium">正文摘要</th>
+                <th class="w-36 px-3 py-2 text-right font-medium">操作</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr v-for="p in items" :key="p.id" :data-testid="`post-row-${p.id}`">
+                <td class="px-3 py-2 font-mono text-slate-700">{{ p.id }}</td>
+                <td class="px-3 py-2 font-mono text-slate-700">{{ p.userId }}</td>
+                <td class="truncate px-3 py-2 font-medium text-slate-900" :title="p.title">
+                  {{ p.title }}
+                </td>
+                <td class="truncate px-3 py-2 text-slate-500" :title="p.body">
+                  {{ p.body }}
+                </td>
+                <td class="px-3 py-2 text-right">
+                  <div class="inline-flex items-center justify-end gap-1.5">
+                    <UiButton
+                      size="sm"
+                      variant="secondary"
+                      :test-id="`post-edit-${p.id}`"
+                      @click="openEdit(p)"
+                    >
+                      编辑
+                    </UiButton>
+                    <UiButton
+                      size="sm"
+                      variant="danger"
+                      :test-id="`post-delete-${p.id}`"
+                      @click="handleDeletePost(p.id)"
+                    >
+                      删除
+                    </UiButton>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div
@@ -244,6 +277,7 @@ onMounted(() => {
         <div class="flex gap-2">
           <UiButton
             size="sm"
+            variant="secondary"
             :disabled="page <= 1"
             @click="
               page -= 1;
@@ -254,6 +288,7 @@ onMounted(() => {
           </UiButton>
           <UiButton
             size="sm"
+            variant="secondary"
             :disabled="page * pageSize >= total"
             @click="
               page += 1;
@@ -277,14 +312,14 @@ onMounted(() => {
             v-model="postForm.id"
             type="number"
             :min="1"
-            label="帖子 ID (可选)"
-            placeholder="1"
+            label="帖子编号 (选填)"
+            placeholder="留空自动分配"
           />
           <UiInput
             :model-value="postForm.userId"
             type="number"
             :min="1"
-            label="用户 ID"
+            label="作者用户编号"
             placeholder="1"
             test-id="post-userid-input"
             @update:model-value="(v) => (postForm.userId = Number(v))"
@@ -292,22 +327,22 @@ onMounted(() => {
         </div>
         <UiInput
           v-model="postForm.title"
-          label="标题"
-          placeholder="Sample Post Title"
+          label="帖子标题"
+          placeholder="请输入帖子标题"
           test-id="post-title-input"
         />
         <label class="block">
-          <span class="mb-1.5 block text-xs font-medium text-slate-700">正文</span>
+          <span class="mb-1.5 block text-xs font-medium text-slate-700">帖子正文</span>
           <textarea
             v-model="postForm.body"
             rows="4"
-            placeholder="Deterministic post content"
+            placeholder="请输入帖子正文内容"
             data-testid="post-body-input"
-            class="block w-full rounded-lg border border-slate-200 p-2.5 text-sm focus:border-slate-900 focus:outline-none"
+            class="ui-textarea text-sm"
           />
         </label>
         <div class="flex justify-end gap-2 pt-2">
-          <UiButton @click="editOpen = false">取消</UiButton>
+          <UiButton variant="secondary" @click="editOpen = false">取消</UiButton>
           <UiButton
             type="submit"
             variant="primary"
@@ -320,36 +355,41 @@ onMounted(() => {
       </form>
     </UiDialog>
 
-    <UiDialog v-model:open="importOpen" title="批量导入帖子" max-width="xl">
+    <UiDialog v-model:open="importOpen" title="批量导入帖子 JSON" max-width="xl">
       <form class="space-y-3" @submit.prevent="handleBatchImport">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <label class="block min-w-0 flex-1">
+            <span class="mb-1.5 block text-xs font-medium text-slate-700">选择 JSON 文件</span>
+            <input
+              type="file"
+              accept=".json,application/json"
+              class="block w-full cursor-pointer text-xs text-slate-600 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-slate-900 file:px-2.5 file:py-1 file:text-xs file:text-white"
+              @change="onJsonFileSelected"
+            />
+          </label>
+          <UiButton size="sm" variant="secondary" @click="formatImportJson">
+            格式化 JSON
+          </UiButton>
+        </div>
         <label class="block">
-          <span class="mb-1.5 block text-xs font-medium text-slate-700">JSON 文件</span>
-          <input
-            type="file"
-            accept=".json,application/json"
-            class="block w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-900 file:px-2.5 file:py-1 file:text-xs file:text-white"
-            @change="onJsonFileSelected"
-          />
-        </label>
-        <label class="block">
-          <span class="mb-1.5 block text-xs font-medium text-slate-700">JSON 数组</span>
+          <span class="mb-1.5 block text-xs font-medium text-slate-700">帖子 JSON 数组</span>
           <textarea
             v-model="importJsonText"
             rows="8"
-            :placeholder="'[{&quot;id&quot;:1,&quot;userId&quot;:1,&quot;title&quot;:&quot;Sample&quot;,&quot;body&quot;:&quot;Content&quot;}]'"
+            :placeholder="'[\n  {\n    &quot;id&quot;: 1,\n    &quot;userId&quot;: 1,\n    &quot;title&quot;: &quot;示例标题&quot;,\n    &quot;body&quot;: &quot;示例正文&quot;\n  }\n]'"
             data-testid="post-import-textarea"
-            class="block w-full rounded-lg border border-slate-200 p-2.5 font-mono text-xs focus:border-slate-900 focus:outline-none"
+            class="ui-textarea font-mono text-xs"
           />
         </label>
         <div class="flex justify-end gap-2 pt-2">
-          <UiButton @click="importOpen = false">取消</UiButton>
+          <UiButton variant="secondary" @click="importOpen = false">取消</UiButton>
           <UiButton
             type="submit"
             variant="primary"
             :loading="importing"
             test-id="post-import-submit"
           >
-            导入
+            开始导入
           </UiButton>
         </div>
       </form>

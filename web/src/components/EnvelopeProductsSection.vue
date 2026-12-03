@@ -29,6 +29,7 @@ const emit = defineEmits<{
   toggleProduct: [product: ProductStatus, next: boolean];
   saveProductLatency: [product: ProductStatus, latency: LatencyPolicy];
   batchUpdate: [payload: ProductBatchUpdatePayload];
+  openSamples: [product: ProductStatus];
 }>();
 
 const categoryFilter = ref("all");
@@ -142,9 +143,9 @@ function triggerBatchLatency(): void {
 </script>
 
 <template>
-  <section class="space-y-3" data-testid="envelope-products-section">
+  <section class="min-w-0 space-y-3" data-testid="envelope-products-section">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
         <h2 class="text-sm font-semibold text-slate-900">
           信封业务产品接口
         </h2>
@@ -152,13 +153,14 @@ function triggerBatchLatency(): void {
           已启用 {{ enabledCount }} / {{ products.length }}
         </UiBadge>
         <span class="text-xs text-slate-500">
-          每接口内置 50 条真实业务模拟数据随机返回（getToken.do + route.do / zxIcInfoValidate）
+          支持单接口开关、随机时延调节与预设样本增删管理
         </span>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
         <UiButton
           size="sm"
+          variant="secondary"
           :loading="batchBusy"
           test-id="products-batch-enable"
           @click="triggerBatchEnable(true)"
@@ -167,6 +169,7 @@ function triggerBatchLatency(): void {
         </UiButton>
         <UiButton
           size="sm"
+          variant="secondary"
           :loading="batchBusy"
           test-id="products-batch-disable"
           @click="triggerBatchEnable(false)"
@@ -175,7 +178,7 @@ function triggerBatchLatency(): void {
         </UiButton>
         <UiButton
           size="sm"
-          variant="ghost"
+          variant="secondary"
           test-id="products-batch-latency-toggle"
           @click="batchLatencyOpen = !batchLatencyOpen"
         >
@@ -202,7 +205,7 @@ function triggerBatchLatency(): void {
           v-model="keyword"
           type="search"
           label="检索接口"
-          placeholder="输入 productId（如 30000105）或接口名称"
+          placeholder="输入产品编号（如 30000105）或接口名称"
           test-id="product-search-input"
         />
       </div>
@@ -210,39 +213,42 @@ function triggerBatchLatency(): void {
       <form
         v-if="batchLatencyOpen"
         data-testid="products-batch-latency-panel"
-        class="mt-3 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3"
+        class="mt-3 flex flex-wrap items-end justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/80 p-3"
         @submit.prevent="triggerBatchLatency"
       >
-        <label class="flex items-center gap-2 pb-1.5 text-xs font-medium text-slate-700">
-          <UiSwitch
-            v-model="batchLatency.enabled"
-            test-id="products-batch-latency-enabled"
-            aria-label="批量启用独立随机时延"
-          />
-          <span>启用独立随机时延（作用于{{ categoryFilter === "all" ? "全部 64 项" : "当前分类" }}）</span>
-        </label>
-        <div class="w-28">
-          <UiInput
-            :model-value="batchLatency.min_ms"
-            type="number"
-            :min="0"
-            :max="60000"
-            label="最小 (ms)"
-            test-id="products-batch-latency-min"
-            @update:model-value="(v) => (batchLatency.min_ms = Number(v))"
-          />
+        <div class="flex flex-wrap items-end gap-3">
+          <label class="flex items-center gap-2 pb-1.5 text-xs font-medium text-slate-700">
+            <UiSwitch
+              v-model="batchLatency.enabled"
+              test-id="products-batch-latency-enabled"
+              aria-label="批量启用独立随机时延"
+            />
+            <span>启用独立随机时延（作用于{{ categoryFilter === "all" ? "全部 64 项" : "当前分类" }}）</span>
+          </label>
+          <div class="w-28">
+            <UiInput
+              :model-value="batchLatency.min_ms"
+              type="number"
+              :min="0"
+              :max="60000"
+              label="最小延迟 (ms)"
+              test-id="products-batch-latency-min"
+              @update:model-value="(v) => (batchLatency.min_ms = Number(v))"
+            />
+          </div>
+          <div class="w-28">
+            <UiInput
+              :model-value="batchLatency.max_ms"
+              type="number"
+              :min="0"
+              :max="60000"
+              label="最大延迟 (ms)"
+              test-id="products-batch-latency-max"
+              @update:model-value="(v) => (batchLatency.max_ms = Number(v))"
+            />
+          </div>
         </div>
-        <div class="w-28">
-          <UiInput
-            :model-value="batchLatency.max_ms"
-            type="number"
-            :min="0"
-            :max="60000"
-            label="最大 (ms)"
-            test-id="products-batch-latency-max"
-            @update:model-value="(v) => (batchLatency.max_ms = Number(v))"
-          />
-        </div>
+
         <UiButton
           type="submit"
           size="sm"
@@ -275,7 +281,7 @@ function triggerBatchLatency(): void {
               <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-800">
                 {{ p.product_id }}
               </span>
-              <span class="truncate text-sm font-semibold text-slate-900">
+              <span class="break-words text-sm font-semibold text-slate-900">
                 {{ p.name }}
               </span>
               <UiBadge
@@ -289,10 +295,26 @@ function triggerBatchLatency(): void {
               <span>{{ p.category_label }}</span>
               <span>·</span>
               <span class="font-mono">{{ p.path }}</span>
-              <span>·</span>
-              <span>{{ p.sample_count }} 条样本</span>
               <UiBadge v-if="p.is_async" tone="warning">异步回调</UiBadge>
             </p>
+            <div class="mt-2 flex flex-wrap items-center gap-1.5">
+              <UiBadge
+                :tone="p.latency.enabled ? 'info' : 'neutral'"
+                :test-id="`product-latency-badge-${p.product_id}`"
+              >
+                {{
+                  p.latency.enabled
+                    ? `独立 ${p.latency.min_ms}–${p.latency.max_ms} ms`
+                    : "跟随上层时延"
+                }}
+              </UiBadge>
+              <UiBadge
+                tone="neutral"
+                :test-id="`product-samples-badge-${p.product_id}`"
+              >
+                随机样本 {{ p.sample_count }} 条
+              </UiBadge>
+            </div>
           </div>
 
           <UiSwitch
@@ -304,31 +326,10 @@ function triggerBatchLatency(): void {
           />
         </div>
 
-        <div class="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2">
-          <UiBadge
-            :tone="p.latency.enabled ? 'info' : 'neutral'"
-            :test-id="`product-latency-badge-${p.product_id}`"
-          >
-            {{
-              p.latency.enabled
-                ? `独立 ${p.latency.min_ms}–${p.latency.max_ms} ms`
-                : "跟随上层时延"
-            }}
-          </UiBadge>
-          <UiButton
-            size="sm"
-            variant="ghost"
-            :test-id="`product-latency-btn-${p.product_id}`"
-            @click="toggleEditLatency(p)"
-          >
-            {{ editingId === p.product_id ? "收起" : "随机时延" }}
-          </UiButton>
-        </div>
-
         <form
           v-if="editingId === p.product_id"
           :data-testid="`product-latency-panel-${p.product_id}`"
-          class="mt-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5"
+          class="mt-3 space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/80 p-3"
           @submit.prevent="handleSaveOneLatency(p)"
         >
           <label class="flex items-center justify-between gap-2 text-xs font-medium text-slate-700">
@@ -345,7 +346,7 @@ function triggerBatchLatency(): void {
               type="number"
               :min="0"
               :max="60000"
-              label="最小 (ms)"
+              label="最小延迟 (ms)"
               :test-id="`product-latency-min-${p.product_id}`"
               @update:model-value="(v) => (draftLatency.min_ms = Number(v))"
             />
@@ -354,12 +355,12 @@ function triggerBatchLatency(): void {
               type="number"
               :min="0"
               :max="60000"
-              label="最大 (ms)"
+              label="最大延迟 (ms)"
               :test-id="`product-latency-max-${p.product_id}`"
               @update:model-value="(v) => (draftLatency.max_ms = Number(v))"
             />
           </div>
-          <div class="flex justify-end">
+          <div class="flex justify-end pt-1">
             <UiButton
               type="submit"
               size="sm"
@@ -371,6 +372,25 @@ function triggerBatchLatency(): void {
             </UiButton>
           </div>
         </form>
+
+        <div class="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
+          <UiButton
+            size="sm"
+            variant="secondary"
+            :test-id="`product-samples-btn-${p.product_id}`"
+            @click="emit('openSamples', p)"
+          >
+            预设样本 ({{ p.sample_count }})
+          </UiButton>
+          <UiButton
+            size="sm"
+            variant="secondary"
+            :test-id="`product-latency-btn-${p.product_id}`"
+            @click="toggleEditLatency(p)"
+          >
+            {{ editingId === p.product_id ? "收起时延" : "随机时延" }}
+          </UiButton>
+        </div>
       </UiCard>
     </div>
   </section>

@@ -12,6 +12,7 @@ import type { ContractName } from "../api/types";
 import UiBadge from "../components/ui/UiBadge.vue";
 import UiButton from "../components/ui/UiButton.vue";
 import UiCard from "../components/ui/UiCard.vue";
+import UiCodeBlock from "../components/ui/UiCodeBlock.vue";
 import { useToast } from "../composables/useToast";
 
 const { push } = useToast();
@@ -26,6 +27,16 @@ const selectedMeta = computed(
     ALL_CONTRACTS.find((c) => c.name === selectedName.value) ??
     ALL_CONTRACTS[0]!,
 );
+
+const previewLanguage = computed(() => {
+  if (selectedName.value.endsWith(".json")) {
+    return "json" as const;
+  }
+  if (selectedName.value.endsWith(".wsdl")) {
+    return "xml" as const;
+  }
+  return "text" as const;
+});
 
 async function loadContract(): Promise<void> {
   const current = selectedMeta.value;
@@ -46,18 +57,6 @@ async function loadContract(): Promise<void> {
   }
 }
 
-async function copyPreview(): Promise<void> {
-  if (!previewText.value) {
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(previewText.value);
-    push("已复制", "success");
-  } catch {
-    push("复制失败", "error");
-  }
-}
-
 watch(selectedName, () => {
   void loadContract();
 });
@@ -68,30 +67,30 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="grid gap-6 lg:grid-cols-[300px_1fr]">
-    <aside class="space-y-2">
+  <div class="grid min-w-0 gap-5 lg:grid-cols-[310px_minmax(0,1fr)]">
+    <aside class="min-w-0 space-y-2">
       <div
         v-for="c in ALL_CONTRACTS"
         :key="c.name"
-        class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-xs transition-colors"
+        class="flex min-w-0 items-center justify-between gap-2 rounded-xl border p-2.5 text-xs transition-all duration-150"
         :class="
           selectedName === c.name
-            ? 'border-slate-900 bg-slate-900 text-white'
-            : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+            ? 'border-slate-900 bg-slate-900 text-white shadow-xs'
+            : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50'
         "
       >
         <button
           type="button"
           :data-testid="`contract-select-${c.name}`"
-          class="min-w-0 flex-1 text-left"
+          class="min-w-0 flex-1 cursor-pointer text-left select-none active:scale-[0.99]"
           @click="selectedName = c.name"
         >
-          <div class="truncate font-mono font-semibold">{{ c.name }}</div>
+          <div class="truncate font-semibold">{{ c.label }}</div>
           <div
-            class="truncate text-[11px]"
+            class="mt-0.5 truncate font-mono text-[11px]"
             :class="selectedName === c.name ? 'text-slate-300' : 'text-slate-500'"
           >
-            {{ c.filename }}
+            {{ c.name }} · {{ c.filename }}
           </div>
         </button>
 
@@ -99,11 +98,11 @@ onMounted(() => {
           :href="contractDownloadUrl(c.name)"
           :download="c.filename"
           :data-testid="`contract-download-${c.name}`"
-          class="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
+          class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-2xs transition-all duration-150 select-none hover:-translate-y-[0.5px] active:translate-y-[0.5px] active:scale-[0.97]"
           :class="
             selectedName === c.name
-              ? 'bg-white text-slate-900 hover:bg-slate-100'
-              : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+              ? 'border-white bg-white text-slate-900 hover:bg-slate-100'
+              : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-100'
           "
         >
           下载
@@ -111,47 +110,45 @@ onMounted(() => {
       </div>
     </aside>
 
-    <UiCard :title="selectedMeta.name">
+    <UiCard :title="selectedMeta.label">
       <template #actions>
         <UiBadge tone="neutral">{{ selectedMeta.filename }}</UiBadge>
-        <UiButton
-          v-if="!selectedMeta.binary"
-          size="sm"
-          test-id="contract-copy-btn"
-          @click="copyPreview"
-        >
-          复制
-        </UiButton>
-        <UiButton size="sm" :loading="loading" @click="loadContract">
+        <UiButton size="sm" variant="secondary" :loading="loading" @click="loadContract">
           刷新
         </UiButton>
       </template>
 
       <div v-if="loading" class="py-10 text-center text-sm text-slate-500">
-        加载中…
+        正在加载契约内容…
       </div>
 
       <div
         v-else-if="selectedMeta.binary"
         data-testid="contract-binary-summary"
-        class="flex flex-col items-center justify-center gap-3 rounded-lg border border-slate-200 bg-slate-50 py-12 text-center"
+        class="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-12 text-center"
       >
-        <UiBadge tone="info">{{ binaryByteLength }} B</UiBadge>
-        <p class="font-mono text-xs text-slate-600">{{ selectedMeta.filename }} (Protobuf FileDescriptorSet)</p>
+        <UiBadge tone="info">文件大小 {{ binaryByteLength }} 字节</UiBadge>
+        <p class="text-xs text-slate-600">
+          {{ selectedMeta.filename }} · 编译期生成的 gRPC 二进制描述符集（可直接用于 grpcurl 加载）
+        </p>
         <a
           :href="contractDownloadUrl(selectedMeta.name)"
           :download="selectedMeta.filename"
-          class="inline-flex items-center rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
+          class="inline-flex items-center rounded-lg border border-slate-900 bg-slate-900 px-3.5 py-2 text-xs font-medium text-white shadow-2xs transition-all duration-150 hover:-translate-y-[0.5px] hover:bg-slate-800 active:scale-[0.97]"
         >
-          下载
+          下载二进制契约
         </a>
       </div>
 
-      <pre
+      <UiCodeBlock
         v-else
-        data-testid="contract-preview"
-        class="max-h-[70vh] overflow-auto rounded-lg bg-slate-900 p-4 font-mono text-xs leading-relaxed text-slate-100"
-      >{{ previewText }}</pre>
+        :code="previewText"
+        :label="`${selectedMeta.filename} 源码预览`"
+        :language="previewLanguage"
+        max-height-class="max-h-[68vh]"
+        copy-test-id="contract-copy-btn"
+        pre-test-id="contract-preview"
+      />
     </UiCard>
   </div>
 </template>

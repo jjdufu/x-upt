@@ -34,7 +34,7 @@ function onInput(event: Event): void {
 </script>
 
 <template>
-  <label class="block">
+  <label class="block min-w-0">
     <span v-if="label" class="mb-1.5 block text-xs font-medium text-slate-700">
       {{ label }}
     </span>
@@ -46,7 +46,7 @@ function onInput(event: Event): void {
       :min="min"
       :max="max"
       :data-testid="testId"
-      class="block w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400"
+      class="block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 shadow-2xs transition-all duration-150 placeholder:text-slate-400 hover:border-slate-400 hover:bg-slate-50/40 focus:border-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900/12 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
       @input="onInput"
     />
   </label>

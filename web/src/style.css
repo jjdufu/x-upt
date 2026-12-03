@@ -14,6 +14,22 @@
       sans-serif;
   }
 
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]),
+  a[href],
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
   code,
   pre,
   .font-mono {
@@ -26,4 +42,31 @@
       "Liberation Mono",
       monospace;
   }
+}
+
+.ui-textarea {
+  display: block;
+  width: 100%;
+  border-radius: 0.5rem;
+  border: 1px solid rgb(203 213 225);
+  background-color: rgb(255 255 255);
+  padding: 0.5rem 0.75rem;
+  color: rgb(15 23 42);
+  box-shadow: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+.ui-textarea:hover:not(:disabled) {
+  border-color: rgb(148 163 184);
+  background-color: rgb(248 250 252 / 0.6);
+}
+
+.ui-textarea:focus {
+  border-color: rgb(15 23 42);
+  background-color: rgb(255 255 255);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(15 23 42 / 0.12);
 }

@@ -48,7 +48,7 @@ async function loadSession(): Promise<void> {
 async function handleLogin(): Promise<void> {
   const trimmed = tokenInput.value.trim();
   if (!trimmed) {
-    loginError.value = "口令为空";
+    loginError.value = "请输入管理口令";
     return;
   }
   loginSubmitting.value = true;
@@ -58,11 +58,11 @@ async function handleLogin(): Promise<void> {
     authenticated.value = res.authenticated;
     tokenInput.value = "";
     if (!res.authenticated) {
-      loginError.value = "认证失败";
+      loginError.value = "认证未通过";
     }
   } catch (err) {
     loginError.value =
-      err instanceof ApiRequestError ? err.message : "认证失败";
+      err instanceof ApiRequestError ? err.message : "认证未通过";
   } finally {
     loginSubmitting.value = false;
   }
@@ -72,7 +72,7 @@ async function handleLogout(): Promise<void> {
   try {
     const res = await logoutAdmin();
     authenticated.value = res.authenticated;
-    push("已退出", "info");
+    push("已退出登录", "info");
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "退出失败", "error");
   }
@@ -84,14 +84,14 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-50 text-slate-900">
+  <div class="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50 text-slate-900">
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <div class="flex items-center gap-3">
-          <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold tracking-tight text-white">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div class="flex min-w-0 items-center gap-3">
+          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold tracking-tight text-white">
             XU
           </div>
-          <div class="flex items-baseline gap-2">
+          <div class="flex min-w-0 flex-wrap items-baseline gap-2">
             <span class="text-base font-semibold tracking-tight text-slate-900">x-upt</span>
             <span class="text-xs text-slate-500">模拟上游控制台</span>
           </div>
@@ -99,7 +99,7 @@ onMounted(() => {
 
         <nav
           v-if="!showLoginGate && !sessionLoading"
-          class="flex flex-wrap items-center gap-1"
+          class="flex max-w-full flex-wrap items-center gap-1.5"
           aria-label="主导航"
         >
           <RouterLink
@@ -107,11 +107,11 @@ onMounted(() => {
             :key="item.to"
             :to="item.to"
             :data-testid="item.testId"
-            class="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
+            class="inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-medium transition-all duration-150 select-none active:scale-[0.97] sm:text-sm"
             :class="
               route.path === item.to
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                ? 'border-slate-900 bg-slate-900 text-white shadow-2xs'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900'
             "
           >
             {{ item.label }}
@@ -121,17 +121,17 @@ onMounted(() => {
         <div v-if="authRequired && authenticated && !sessionLoading" class="flex items-center gap-2">
           <UiButton
             size="sm"
-            variant="ghost"
+            variant="secondary"
             test-id="logout-btn"
             @click="handleLogout"
           >
-            退出
+            退出登录
           </UiButton>
         </div>
       </div>
     </header>
 
-    <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+    <main class="mx-auto w-full max-w-7xl min-w-0 px-3 py-5 sm:px-6 sm:py-6">
       <div
         v-if="sessionLoading"
         class="flex items-center justify-center py-20 text-sm text-slate-500"
@@ -143,19 +143,19 @@ onMounted(() => {
         v-else-if="showLoginGate"
         class="mx-auto max-w-sm py-16"
       >
-        <UiCard title="管理口令" test-id="login-card">
-          <form class="space-y-4" @submit.prevent="handleLogin">
+        <UiCard title="管理口令认证" test-id="login-card">
+          <form class="flex flex-1 flex-col space-y-4" @submit.prevent="handleLogin">
             <UiInput
               v-model="tokenInput"
               type="password"
               label="管理口令"
-              placeholder="admin-token"
+              placeholder="请输入管理口令"
               test-id="login-token-input"
             />
             <p v-if="loginError" class="text-xs text-rose-600">
               {{ loginError }}
             </p>
-            <div class="flex justify-end">
+            <div class="mt-auto flex justify-end pt-2">
               <UiButton
                 type="submit"
                 variant="primary"
@@ -188,11 +188,11 @@ onMounted(() => {
               : 'border-slate-200 bg-white text-slate-800'
         "
       >
-        <span>{{ t.text }}</span>
+        <span class="min-w-0 break-words">{{ t.text }}</span>
         <button
           type="button"
-          class="text-current opacity-60 hover:opacity-100"
-          aria-label="关闭"
+          class="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border border-current/20 text-current opacity-75 transition-all hover:opacity-100 active:scale-95"
+          aria-label="关闭提示"
           @click="dismiss(t.id)"
         >
           ×

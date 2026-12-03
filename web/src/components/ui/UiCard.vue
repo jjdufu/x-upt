@@ -16,7 +16,7 @@ withDefaults(
 <template>
   <section
     :data-testid="testId"
-    class="rounded-xl border border-slate-200 bg-white shadow-2xs"
+    class="flex h-full min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-2xs transition-colors duration-150 hover:border-slate-300"
     :class="padding === 'sm' ? 'p-4' : 'p-5'"
   >
     <header
@@ -26,10 +26,12 @@ withDefaults(
       <h2 v-if="title" class="text-sm font-semibold text-slate-900">
         {{ title }}
       </h2>
-      <div v-if="$slots.actions" class="flex items-center gap-2">
+      <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2">
         <slot name="actions" />
       </div>
     </header>
-    <slot />
+    <div class="flex min-w-0 flex-1 flex-col">
+      <slot />
+    </div>
   </section>
 </template>

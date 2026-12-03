@@ -50,8 +50,10 @@ function isJobsResponse(value: unknown): value is { items: JobEntry[] } {
 
 export interface LogQueryFilter {
   front?: string;
+  method?: string;
   status?: string;
   request_id?: string;
+  keyword?: string;
   limit?: number;
 }
 
@@ -62,11 +64,17 @@ export function fetchRecentLogs(
   if (filter.front && filter.front.trim().length > 0) {
     params.set("front", filter.front.trim());
   }
+  if (filter.method && filter.method.trim().length > 0) {
+    params.set("method", filter.method.trim());
+  }
   if (filter.status && filter.status.trim().length > 0) {
     params.set("status", filter.status.trim());
   }
   if (filter.request_id && filter.request_id.trim().length > 0) {
     params.set("request_id", filter.request_id.trim());
+  }
+  if (filter.keyword && filter.keyword.trim().length > 0) {
+    params.set("keyword", filter.keyword.trim());
   }
   params.set("limit", String(filter.limit ?? 100));
   return requestJson(`/api/v1/logs/recent?${params.toString()}`, isRecentLogsResponse);

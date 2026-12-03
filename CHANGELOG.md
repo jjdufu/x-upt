@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.3](https://github.com/jjdufu/x-upt/compare/v0.1.2...v0.1.3) (2026-12-03)
+
+### Bug Fixes
+
+* **web:** 修复 /docs 卡片异常拉高并将接口文档改为默认展开的索引目录 ([f535054](https://github.com/jjdufu/x-upt/commit/f535054e2d2c9f181eeb9db8faedfd4ed316da73))
+
 ## [0.1.2](https://github.com/jjdufu/x-upt/compare/v0.1.1...v0.1.2) (2026-12-03)
 
 ### Features

@@ -2,10 +2,12 @@
 import { onMounted, reactive, ref } from "vue";
 
 import {
+  clearPosts,
   createPost,
   deletePost,
   fetchPosts,
   importPosts,
+  resetPosts,
   updatePost,
 } from "../../api/assets";
 import { ApiRequestError, isNumber, isRecord, isString } from "../../api/http";
@@ -22,6 +24,10 @@ const { push } = useToast();
 const loading = ref(false);
 const saving = ref(false);
 const importing = ref(false);
+const resetting = ref(false);
+const clearing = ref(false);
+const resetConfirmOpen = ref(false);
+const clearConfirmOpen = ref(false);
 const keyword = ref("");
 const page = ref(1);
 const pageSize = 50;
@@ -163,6 +169,37 @@ function handleSearch(): void {
   void loadPosts();
 }
 
+async function handleResetDefault(): Promise<void> {
+  resetting.value = true;
+  try {
+    const res = await resetPosts();
+    resetConfirmOpen.value = false;
+    page.value = 1;
+    keyword.value = "";
+    push(`已恢复 ${res.restored} 条默认帖子`, "success");
+    await loadPosts();
+  } catch (err) {
+    push(err instanceof ApiRequestError ? err.message : "恢复默认失败", "error");
+  } finally {
+    resetting.value = false;
+  }
+}
+
+async function handleClearAll(): Promise<void> {
+  clearing.value = true;
+  try {
+    const res = await clearPosts();
+    clearConfirmOpen.value = false;
+    page.value = 1;
+    push(`已清空 ${res.deleted} 条帖子`, "info");
+    await loadPosts();
+  } catch (err) {
+    push(err instanceof ApiRequestError ? err.message : "清空失败", "error");
+  } finally {
+    clearing.value = false;
+  }
+}
+
 onMounted(() => {
   void loadPosts();
 });
@@ -185,6 +222,25 @@ onMounted(() => {
           </div>
           <UiButton size="sm" variant="secondary" test-id="post-refresh-btn" :loading="loading" @click="handleSearch">
             搜索
+          </UiButton>
+          <UiButton
+            size="sm"
+            variant="secondary"
+            :loading="resetting"
+            test-id="post-reset-btn"
+            @click="resetConfirmOpen = true"
+          >
+            恢复默认
+          </UiButton>
+          <UiButton
+            v-if="total > 0"
+            size="sm"
+            variant="danger"
+            :loading="clearing"
+            test-id="post-clear-btn"
+            @click="clearConfirmOpen = true"
+          >
+            清空
           </UiButton>
           <UiButton size="sm" variant="secondary" test-id="post-import-open" @click="importOpen = true">
             批量导入
@@ -389,10 +445,44 @@ onMounted(() => {
             :loading="importing"
             test-id="post-import-submit"
           >
-            开始导入
+            导入
           </UiButton>
         </div>
       </form>
+    </UiDialog>
+
+    <UiDialog v-model:open="resetConfirmOpen" title="恢复默认帖子">
+      <p class="text-sm text-slate-600">
+        当前帖子数据将被替换为 1,020 条内置默认帖子（编号 1 至 1020）。
+      </p>
+      <div class="mt-4 flex justify-end gap-2">
+        <UiButton variant="secondary" @click="resetConfirmOpen = false">取消</UiButton>
+        <UiButton
+          variant="primary"
+          :loading="resetting"
+          test-id="post-reset-confirm"
+          @click="handleResetDefault"
+        >
+          恢复
+        </UiButton>
+      </div>
+    </UiDialog>
+
+    <UiDialog v-model:open="clearConfirmOpen" title="清空帖子数据">
+      <p class="text-sm text-slate-600">
+        将删除当前全部 {{ total }} 条帖子。若帖子检索子接口处于运行中，需先停用后再清空。
+      </p>
+      <div class="mt-4 flex justify-end gap-2">
+        <UiButton variant="secondary" @click="clearConfirmOpen = false">取消</UiButton>
+        <UiButton
+          variant="danger"
+          :loading="clearing"
+          test-id="post-clear-confirm"
+          @click="handleClearAll"
+        >
+          清空
+        </UiButton>
+      </div>
     </UiDialog>
   </div>
 </template>

@@ -1,6 +1,6 @@
 # `x-upt` 系统架构、存储与运维技术规范（Technical Specification）
 
-本规范定义 `x-upt` 的 Cargo Workspace 模块边界、CLI 参数与环境变量、`SQLite` 存储结构、`FrontSupervisor` 动态端口热启停生命周期、31 列结构化 `access_log` 脱敏规则以及本地与容器化运维方式。上游协议调用细则见 [API.md](./API.md)，信封画像与密码学规范见 [ENVELOPE.md](./ENVELOPE.md)，工程红线见 [IRON_RULES.md](../IRON_RULES.md)。
+本规范定义 `x-upt` 的 Cargo Workspace 模块边界、CLI 参数与环境变量、`SQLite` 存储结构、`FrontSupervisor` 动态端口热启停生命周期、31 列结构化 `access_log` 脱敏规则以及本地与容器化运维方式。上游协议调用细则见 [API.md](./API.md)，控制面 cURL 操作见 [ADMIN_CURL.md](./ADMIN_CURL.md)，信封画像与密码学规范见 [ENVELOPE.md](./ENVELOPE.md)，工程红线见 [IRON_RULES.md](../IRON_RULES.md)。
 
 ---
 
@@ -31,7 +31,7 @@ flowchart TD
 |---|---|
 | `crates/x-upt-core` | 领域模型、单接口随机时延策略、开关前置门控纯函数、3 个确定性内存计算核、64 项真实业务产品接口（每接口 50 条模拟样本）、同源文档与 OpenAPI 生成器、31 列日志模型及统一错误类型 `AppError`（零网络、数据库、静态嵌入依赖） |
 | `crates/x-upt-crypto` | 10 种 HTTP 鉴权校验器、表单 `HMAC-SHA256` 双向签名、信封 3 种规范化拼串（`canon`）、闭集签名/加解密/密钥封装原语（`crypt`）、节流防重放 `NonceStore` 及密钥格式校验 |
-| `crates/x-upt-store` | 基于 bundled `rusqlite`（开启 `WAL` 与 `FOREIGN KEY`）管理 `<data-dir>/x-upt.db`，执行只追加幂等迁移（`v1` + `v2`），在数据库事务内原子完成素材增删、单接口时延配置与开关前置校验 |
+| `crates/x-upt-store` | 基于 bundled `rusqlite`（开启 `WAL` 与 `FOREIGN KEY`）管理 `<data-dir>/x-upt.db`，执行只追加幂等迁移（`v1`–`v4`，首次空库写入默认 1,020 条帖子与 100 张 3 场景图片），在数据库事务内原子完成素材增删清空恢复、单接口时延配置与开关前置校验 |
 | `crates/x-upt-fronts` | 实现 `FrontSupervisor`，动态热绑定/释放 15 个模拟接入面的 `TcpListener`，提供 64 项业务产品网关路由与异步报告生成，后台独立缓冲线程非阻塞刷写 `access_log`，基于 `ArcSwap` 只读快照实现高并发零锁竞争派发 |
 | `crates/x-upt` | 主二进制入口：解析 CLI 与环境变量，监听管理控制台端口，挂载 `/health`、`/api/v1/*`（契约定义见 [admin-openapi.json](../crates/x-upt/admin-openapi.json)）与 `rust-embed` 静态前端 |
 | `web/` | 离线自包含前端工作台（零外部 CDN），生产产物 `web/dist` 在编译期嵌入主二进制 |
@@ -134,8 +134,8 @@ x-upt version
 | 业务子接口开关与时延 | `POST /api/v1/methods/{method}/enable`、`POST /api/v1/methods/{method}/disable`、`PUT /api/v1/methods/{method}/latency` | 前置门控开启/关闭 3 个业务子接口及独立配置单接口随机时延（冲突返回 `409`） |
 | 信封业务产品接口 | `GET /api/v1/envelope-products`、`PUT /api/v1/envelope-products/batch`、`PUT /api/v1/envelope-products/{product_id}`、`GET/POST /api/v1/envelope-products/{product_id}/samples`、`DELETE /api/v1/envelope-products/{product_id}/samples/{sample_id}`、`POST /api/v1/envelope-products/{product_id}/samples/reset` | 查询、单条或批量修改 64 项模拟业务产品接口开关与随机时延，展示、按条删除、新增及一键恢复默认 50 条模拟样本 |
 | 接入面配置与开关 | `GET /api/v1/fronts`、`PUT /api/v1/fronts/{front}`、`POST /api/v1/fronts/{front}/enable`、`POST /api/v1/fronts/{front}/disable` | 修改接入面 `host:port`、TLS PEM、允许鉴权列表、接入面级独立时延及热绑定/热卸载端口 |
-| 基准图片库 | `GET /api/v1/images`、`POST /api/v1/images`、`GET /api/v1/images/{id}/raw`、`DELETE /api/v1/images/{id}` | 上传 PNG/JPEG/GIF 场景图片（自动校验尺寸与计算 64 位 `aHash`）、原图预览与受门控保护的删除 |
-| 帖子数据集 | `GET /api/v1/posts`、`POST /api/v1/posts`、`POST /api/v1/posts/import`、`PUT /api/v1/posts/{id}`、`DELETE /api/v1/posts/{id}` | 单条维护或 JSON 数组批量导入帖子记录 |
+| 基准图片库 | `GET /api/v1/images`、`POST /api/v1/images`、`GET /api/v1/images/{id}/raw`、`DELETE /api/v1/images/{id}`、`DELETE /api/v1/images`、`POST /api/v1/images/reset` | 上传 PNG/JPEG/GIF 场景图片（自动校验尺寸与计算 64 位 `aHash`）、原图预览、受门控保护的单删/清空与一键恢复 100 张默认图片 |
+| 帖子数据集 | `GET /api/v1/posts`、`POST /api/v1/posts`、`POST /api/v1/posts/import`、`PUT /api/v1/posts/{id}`、`DELETE /api/v1/posts/{id}`、`DELETE /api/v1/posts`、`POST /api/v1/posts/reset` | 单条维护、JSON 数组批量导入、受门控保护的单删/清空与一键恢复 1,020 条默认帖子 |
 | 应用凭据 | `GET /api/v1/apps`、`POST /api/v1/apps`、`PUT /api/v1/apps/{client_id}`、`DELETE /api/v1/apps/{client_id}` | 管理核心接入面调用方凭据、RSA 公钥与方法授权（列表接口脱敏 `client_secret`） |
 | 信封密钥与画像 | `GET/POST /api/v1/envelopes/secrets`、`DELETE /api/v1/envelopes/secrets/{name}`、`GET/PUT /api/v1/envelopes/{front}/profiles` | 上传或生成合规信封密钥（仅回显指纹与公钥）并配置 6 个信封面画像 |
 | 在线文档与契约 | `GET /api/v1/docs/fronts`、`GET /api/v1/docs/products`、`GET /api/v1/contracts/{name}` | 获取 15 个协议面与 64 项业务产品全量内嵌在线文档，下载 `grpc.proto`、`grpc.fds`、`soap.wsdl`、`graphql.sdl`、`upstream-openapi.json` |
@@ -215,14 +215,13 @@ X_UPT_ADMIN_LISTEN=0.0.0.0:18768 X_UPT_DATA_DIR=./data ./scripts/run.sh start
 多阶段构建定义见根 [Dockerfile](../Dockerfile)：前端构建阶段生成离线 `web/dist`，Rust 构建阶段按 `rust-toolchain.toml` 编译 `--release --locked` 单二进制 `x-upt`，运行阶段使用非特权用户 `xupt`（UID/GID `10001:10001`）与 `tini` 守护进程，默认数据卷挂载于 `/data`，容器健康检查探测管理端 `/health`。
 
 ```bash
-# 使用自包含 Compose 编排启动并持久化 /data 数据卷
+# 使用自包含 Compose 编排启动并持久化 /data 数据卷（预留 16000-16049 端口段映射）
 docker compose -f deploy/compose.yml up -d --build
 
 # 单容器直接运行示例
 docker run -d --name x-upt \
   -p 18768:18768 \
-  -p 16000-16008:16000-16008 \
-  -p 16010-16015:16010-16015 \
+  -p 16000-16049:16000-16049 \
   -v x-upt-data:/data \
   -e X_UPT_DATA_DIR=/data \
   x-upt:latest

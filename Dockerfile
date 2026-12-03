@@ -49,7 +49,7 @@ RUN chmod +x /app/x-upt /app/scripts/docker-entrypoint.sh \
     && chown -R 10001:10001 /app /data
 USER 10001:10001
 VOLUME ["/data"]
-EXPOSE 18768 16000-16008 16010-16015
+EXPOSE 18768 16000-16049
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
     CMD ["curl", "-fsS", "http://127.0.0.1:18768/health"]
 ENTRYPOINT ["tini", "--", "/app/scripts/docker-entrypoint.sh"]

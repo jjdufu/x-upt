@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 
-import { deleteImage, fetchImages, imageRawUrl, uploadImages } from "../../api/assets";
+import {
+  clearImages,
+  deleteImage,
+  fetchImages,
+  imageRawUrl,
+  resetImages,
+  uploadImages,
+} from "../../api/assets";
 import { ApiRequestError } from "../../api/http";
 import type { ImageMeta, ImageScene } from "../../api/types";
 import { useToast } from "../../composables/useToast";
 import UiBadge from "../ui/UiBadge.vue";
 import UiButton from "../ui/UiButton.vue";
 import UiCard from "../ui/UiCard.vue";
+import UiDialog from "../ui/UiDialog.vue";
 import UiSelect from "../ui/UiSelect.vue";
 
 const { push } = useToast();
@@ -31,6 +39,9 @@ const fileInputRef = ref<HTMLInputElement | null>(null);
 const loading = ref(false);
 const uploading = ref(false);
 const deleting = ref(false);
+const resetting = ref(false);
+const resetConfirmOpen = ref(false);
+const clearConfirmOpen = ref(false);
 const images = ref<ImageMeta[]>([]);
 const selectedIds = ref<string[]>([]);
 
@@ -152,6 +163,36 @@ async function handleBatchDelete(): Promise<void> {
   }
 }
 
+async function handleResetDefault(): Promise<void> {
+  resetting.value = true;
+  try {
+    const res = await resetImages();
+    resetConfirmOpen.value = false;
+    selectedIds.value = [];
+    push(`已恢复 ${res.restored} 张默认图片`, "success");
+    await loadImages();
+  } catch (err) {
+    push(err instanceof ApiRequestError ? err.message : "恢复默认失败", "error");
+  } finally {
+    resetting.value = false;
+  }
+}
+
+async function handleClearAll(): Promise<void> {
+  deleting.value = true;
+  try {
+    const res = await clearImages();
+    clearConfirmOpen.value = false;
+    selectedIds.value = [];
+    push(`已清空 ${res.deleted} 张图片`, "info");
+    await loadImages();
+  } catch (err) {
+    push(err instanceof ApiRequestError ? err.message : "清空失败", "error");
+  } finally {
+    deleting.value = false;
+  }
+}
+
 function toggleSelect(id: string): void {
   if (selectedIds.value.includes(id)) {
     selectedIds.value = selectedIds.value.filter((item) => item !== id);
@@ -246,6 +287,25 @@ onMounted(() => {
           >
             批量删除 ({{ selectedIds.length }})
           </UiButton>
+          <UiButton
+            size="sm"
+            variant="secondary"
+            :loading="resetting"
+            test-id="image-reset-btn"
+            @click="resetConfirmOpen = true"
+          >
+            恢复默认
+          </UiButton>
+          <UiButton
+            v-if="images.length > 0"
+            size="sm"
+            variant="danger"
+            :loading="deleting"
+            test-id="image-clear-btn"
+            @click="clearConfirmOpen = true"
+          >
+            清空
+          </UiButton>
           <UiButton size="sm" variant="secondary" :loading="loading" @click="loadImages">
             刷新
           </UiButton>
@@ -310,5 +370,39 @@ onMounted(() => {
         </div>
       </div>
     </UiCard>
+
+    <UiDialog v-model:open="resetConfirmOpen" title="恢复默认图片">
+      <p class="text-sm text-slate-600">
+        当前图片库将被替换为 100 张内置 3 场景默认基准图（文章封面 40 张、用户头像 30 张、横幅海报 30 张）。
+      </p>
+      <div class="mt-4 flex justify-end gap-2">
+        <UiButton variant="secondary" @click="resetConfirmOpen = false">取消</UiButton>
+        <UiButton
+          variant="primary"
+          :loading="resetting"
+          test-id="image-reset-confirm"
+          @click="handleResetDefault"
+        >
+          恢复
+        </UiButton>
+      </div>
+    </UiDialog>
+
+    <UiDialog v-model:open="clearConfirmOpen" title="清空图片素材">
+      <p class="text-sm text-slate-600">
+        将删除当前全部 {{ images.length }} 张图片。若图片相关业务子接口处于运行中，需先停用后再清空。
+      </p>
+      <div class="mt-4 flex justify-end gap-2">
+        <UiButton variant="secondary" @click="clearConfirmOpen = false">取消</UiButton>
+        <UiButton
+          variant="danger"
+          :loading="deleting"
+          test-id="image-clear-confirm"
+          @click="handleClearAll"
+        >
+          清空
+        </UiButton>
+      </div>
+    </UiDialog>
   </div>
 </template>

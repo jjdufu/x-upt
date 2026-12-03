@@ -1,4 +1,4 @@
-//! Control-plane `axum::Router` wiring all 34 OpenAPI paths (44 operations), security guards, and embedded SPA.
+//! Control-plane `axum::Router` wiring all 36 OpenAPI paths (48 operations), security guards, and embedded SPA.
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -6,11 +6,11 @@ use axum::middleware;
 use axum::routing::{delete, get, post, put};
 
 use crate::api_assets::{
-    create_app, create_post, delete_app, delete_envelope_secret, delete_image, delete_post,
-    download_contract, get_envelope_profiles, get_front_docs, get_image_raw, get_product_docs,
-    get_recent_logs, import_images, import_posts, list_apps, list_envelope_secrets, list_images,
-    list_jobs, list_posts, replace_envelope_profiles, update_app, update_post,
-    upsert_envelope_secret,
+    clear_images, clear_posts, create_app, create_post, delete_app, delete_envelope_secret,
+    delete_image, delete_post, download_contract, get_envelope_profiles, get_front_docs,
+    get_image_raw, get_product_docs, get_recent_logs, import_images, import_posts, list_apps,
+    list_envelope_secrets, list_images, list_jobs, list_posts, replace_envelope_profiles,
+    reset_images, reset_posts, update_app, update_post, upsert_envelope_secret,
 };
 use crate::api_control::{
     batch_update_envelope_products, create_envelope_product_sample, delete_envelope_product_sample,
@@ -65,11 +65,19 @@ pub fn build_admin_router(state: AdminState) -> Router {
         .route("/api/v1/fronts/{front}", put(update_front))
         .route("/api/v1/fronts/{front}/enable", post(enable_front))
         .route("/api/v1/fronts/{front}/disable", post(disable_front))
-        .route("/api/v1/images", get(list_images).post(import_images))
+        .route(
+            "/api/v1/images",
+            get(list_images).post(import_images).delete(clear_images),
+        )
+        .route("/api/v1/images/reset", post(reset_images))
         .route("/api/v1/images/{id}/raw", get(get_image_raw))
         .route("/api/v1/images/{id}", delete(delete_image))
-        .route("/api/v1/posts", get(list_posts).post(create_post))
+        .route(
+            "/api/v1/posts",
+            get(list_posts).post(create_post).delete(clear_posts),
+        )
         .route("/api/v1/posts/import", post(import_posts))
+        .route("/api/v1/posts/reset", post(reset_posts))
         .route("/api/v1/posts/{id}", put(update_post).delete(delete_post))
         .route("/api/v1/apps", get(list_apps).post(create_app))
         .route(
@@ -162,7 +170,15 @@ mod tests {
         let resp_asset = app.clone().oneshot(req_asset).await?;
         assert_eq!(resp_asset.status(), StatusCode::NOT_FOUND);
 
-        // Enabling photos.render without imported images MUST return 409 Conflict.
+        // Clear default images (pure cURL-style request without Origin header), then enabling photos.render MUST return 409 Conflict.
+        let req_clear = Request::builder()
+            .method("DELETE")
+            .uri("/api/v1/images")
+            .header(header::HOST, "127.0.0.1:18768")
+            .body(axum::body::Body::empty())?;
+        let resp_clear = app.clone().oneshot(req_clear).await?;
+        assert_eq!(resp_clear.status(), StatusCode::OK);
+
         let req_enable = Request::builder()
             .method("POST")
             .uri("/api/v1/methods/x_upt.photos.render/enable")
@@ -171,6 +187,23 @@ mod tests {
             .body(axum::body::Body::empty())?;
         let resp_enable = app.clone().oneshot(req_enable).await?;
         assert_eq!(resp_enable.status(), StatusCode::CONFLICT);
+
+        // Reset default images via cURL-style request restores readiness.
+        let req_reset = Request::builder()
+            .method("POST")
+            .uri("/api/v1/images/reset")
+            .header(header::HOST, "127.0.0.1:18768")
+            .body(axum::body::Body::empty())?;
+        let resp_reset = app.clone().oneshot(req_reset).await?;
+        assert_eq!(resp_reset.status(), StatusCode::OK);
+
+        let req_enable_ok = Request::builder()
+            .method("POST")
+            .uri("/api/v1/methods/x_upt.photos.render/enable")
+            .header(header::HOST, "127.0.0.1:18768")
+            .body(axum::body::Body::empty())?;
+        let resp_enable_ok = app.clone().oneshot(req_enable_ok).await?;
+        assert_eq!(resp_enable_ok.status(), StatusCode::OK);
 
         // Cross-origin mutation MUST return 403 Forbidden.
         let req_csrf = Request::builder()

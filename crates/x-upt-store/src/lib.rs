@@ -1,5 +1,5 @@
 #![doc(test(attr(deny(warnings), forbid(unsafe_code))))]
-//! `SQLite` WAL persistence, zero-preset state management, and precondition gate engine for `x-upt`.
+//! `SQLite` WAL persistence, built-in default core assets, state management, and precondition gate engine for `x-upt`.
 
 pub mod dto;
 pub mod ops_assets;
@@ -56,7 +56,7 @@ impl Store {
             AppError::Internal(format!("failed to open {}: {e}", db_path.display()))
         })?;
         let now = Utc::now().to_rfc3339();
-        schema::init_database(&mut conn, &now)?;
+        schema::init_database(&mut conn, &dir, &now)?;
         Ok(Self {
             data_dir: dir,
             conn: Mutex::new(conn),
@@ -410,6 +410,24 @@ impl Store {
         ops_assets::delete_image(&mut conn, &self.data_dir, id)
     }
 
+    /// Clears all stored images when no image business method is active.
+    ///
+    /// # Errors
+    /// Returns [`AppError::Conflict`] if `photos.render` or `imgdef.compare` is enabled.
+    pub fn clear_images(&self) -> Result<usize, AppError> {
+        let mut conn = self.lock_conn();
+        ops_assets::clear_all_images(&mut conn, &self.data_dir)
+    }
+
+    /// Restores the 100 built-in deterministic 3-scene benchmark images.
+    ///
+    /// # Errors
+    /// Returns [`AppError::Internal`] on image generation, filesystem, or `SQLite` errors.
+    pub fn reset_default_images(&self) -> Result<Vec<ImageMeta>, AppError> {
+        let mut conn = self.lock_conn();
+        ops_assets::reset_default_images(&mut conn, &self.data_dir)
+    }
+
     /// Queries paginated posts.
     ///
     /// # Errors
@@ -458,6 +476,24 @@ impl Store {
     pub fn delete_post(&self, id: u64) -> Result<(), AppError> {
         let mut conn = self.lock_conn();
         ops_assets::delete_post_by_id(&mut conn, id)
+    }
+
+    /// Clears all stored posts when `posts.search` is not active.
+    ///
+    /// # Errors
+    /// Returns [`AppError::Conflict`] if `posts.search` is currently enabled.
+    pub fn clear_posts(&self) -> Result<usize, AppError> {
+        let mut conn = self.lock_conn();
+        ops_assets::clear_all_posts(&mut conn)
+    }
+
+    /// Restores the 1,020 built-in deterministic default posts.
+    ///
+    /// # Errors
+    /// Returns [`AppError::Internal`] on `SQLite` error.
+    pub fn reset_default_posts(&self) -> Result<usize, AppError> {
+        let mut conn = self.lock_conn();
+        ops_assets::reset_default_posts(&mut conn)
     }
 
     /// Lists caller credentials with redacted secrets.
@@ -571,7 +607,7 @@ mod tests {
     }
 
     #[test]
-    fn zero_preset_and_precondition_gates_persist_across_reopen()
+    fn builtin_seed_clear_reset_and_precondition_gates_persist_across_reopen()
     -> Result<(), Box<dyn std::error::Error>> {
         let dir = std::env::temp_dir().join(format!("x-upt-store-test-{}", uuid::Uuid::new_v4()));
         let png = sample_png_bytes()?;
@@ -579,13 +615,18 @@ mod tests {
         {
             let store = Store::open(&dir)?;
             let status = store.system_status("0.1.0", "127.0.0.1:18768", 18768, &HashSet::new())?;
-            assert_eq!(status.counts.images, 0);
-            assert_eq!(status.counts.posts, 0);
+            assert_eq!(status.counts.images, 100);
+            assert_eq!(status.counts.images_by_scene.article_cover, 40);
+            assert_eq!(status.counts.images_by_scene.avatar, 30);
+            assert_eq!(status.counts.images_by_scene.banner, 30);
+            assert_eq!(status.counts.posts, 1020);
             assert_eq!(status.counts.apps, 0);
-            assert!(status.methods.iter().all(|m| !m.enabled && !m.can_enable));
+            assert!(status.methods.iter().all(|m| !m.enabled && m.can_enable));
             assert!(status.fronts.iter().all(|f| !f.enabled && !f.can_enable));
 
-            // Without images/posts, enabling switches MUST return Conflict.
+            // Clearing assets locks switches until images/posts are restored or imported.
+            assert_eq!(store.clear_images()?, 100);
+            assert_eq!(store.clear_posts()?, 1020);
             assert!(
                 store
                     .set_method(BusinessMethod::PhotosRender, true)
@@ -602,6 +643,12 @@ mod tests {
                     .check_front_can_enable(18768, FrontName::Rest)
                     .is_err()
             );
+
+            // Restoring defaults unlocks all 3 core methods again.
+            assert_eq!(store.reset_default_images()?.len(), 100);
+            assert_eq!(store.reset_default_posts()?, 1020);
+            assert_eq!(store.clear_images()?, 100);
+            assert_eq!(store.clear_posts()?, 1020);
 
             // Import 1 image -> imgdef unlocks, photos.render still blocked until all 3 scenes exist.
             let cover = store.import_image(PhotoScene::ArticleCover, "cover.png", &png)?;
@@ -620,8 +667,9 @@ mod tests {
             store.import_image(PhotoScene::Banner, "banner.png", &png)?;
             assert!(store.set_method(BusinessMethod::PhotosRender, true).is_ok());
 
-            // Active dependency lock: deleting the only article_cover image is blocked.
+            // Active dependency lock: deleting the only article_cover or clearing all images is blocked.
             assert!(store.delete_image(&cover.id).is_err());
+            assert!(store.clear_images().is_err());
 
             // Import post + app -> enable posts.search and REST front.
             let post = store.create_post(PostInput {
@@ -632,6 +680,7 @@ mod tests {
             })?;
             assert!(store.set_method(BusinessMethod::PostsSearch, true).is_ok());
             assert!(store.delete_post(post.id).is_err());
+            assert!(store.clear_posts().is_err());
 
             store.save_app(
                 None,
@@ -648,7 +697,7 @@ mod tests {
             assert!(store.delete_app("demo").is_err());
         }
 
-        // Re-open store from disk and verify persisted switches & snapshot.
+        // Re-open store from disk and verify persisted switches & custom data (not overwritten by migration v4).
         {
             let reopened = Store::open(&dir)?;
             let snap = reopened.build_snapshot()?;

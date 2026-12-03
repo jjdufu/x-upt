@@ -1,9 +1,13 @@
-//! Idempotent append-only `SQLite` schema migrations and zero-preset default switch seeding.
+//! Idempotent append-only `SQLite` schema migrations, default disabled switches, and built-in core assets seeding.
+
+use std::path::Path;
 
 use rusqlite::{Connection, params};
 use x_upt_core::domain::{BusinessMethod, FrontName, FrontRecord, GlobalSettings};
 use x_upt_core::error::AppError;
 use x_upt_core::products::all_product_specs;
+
+use crate::ops_assets::{insert_default_posts_in_tx, write_default_images_in_tx};
 
 const MIGRATION_V1_SQL: &str = r"
 CREATE TABLE IF NOT EXISTS global_settings (
@@ -91,7 +95,11 @@ CREATE TABLE IF NOT EXISTS envelope_profiles (
 ///
 /// # Errors
 /// Returns [`AppError::Internal`] if `SQLite` DDL or seeding fails.
-pub fn init_database(conn: &mut Connection, now_rfc3339: &str) -> Result<(), AppError> {
+pub fn init_database(
+    conn: &mut Connection,
+    data_dir: &Path,
+    now_rfc3339: &str,
+) -> Result<(), AppError> {
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
@@ -126,7 +134,47 @@ pub fn init_database(conn: &mut Connection, now_rfc3339: &str) -> Result<(), App
 
     apply_migration_v2(conn, now_rfc3339)?;
     apply_migration_v3(conn, now_rfc3339)?;
+    apply_migration_v4(conn, data_dir, now_rfc3339)?;
     seed_default_switches(conn)
+}
+
+fn apply_migration_v4(
+    conn: &mut Connection,
+    data_dir: &Path,
+    now_rfc3339: &str,
+) -> Result<(), AppError> {
+    let applied: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = 4)",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(db_err)?;
+    if applied {
+        return Ok(());
+    }
+
+    let tx = conn.transaction().map_err(db_err)?;
+    let post_count: i64 = tx
+        .query_row("SELECT COUNT(*) FROM posts", [], |row| row.get(0))
+        .map_err(db_err)?;
+    if post_count == 0 {
+        insert_default_posts_in_tx(&tx)?;
+    }
+
+    let image_count: i64 = tx
+        .query_row("SELECT COUNT(*) FROM images", [], |row| row.get(0))
+        .map_err(db_err)?;
+    if image_count == 0 {
+        write_default_images_in_tx(&tx, data_dir, now_rfc3339)?;
+    }
+
+    tx.execute(
+        "INSERT INTO schema_migrations (version, name, applied_at) VALUES (4, ?1, ?2)",
+        params!["seed_default_core_assets", now_rfc3339],
+    )
+    .map_err(db_err)?;
+    tx.commit().map_err(db_err)
 }
 
 fn apply_migration_v3(conn: &mut Connection, now_rfc3339: &str) -> Result<(), AppError> {

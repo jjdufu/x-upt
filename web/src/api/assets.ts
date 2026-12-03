@@ -44,6 +44,24 @@ function isDeletedResponse(value: unknown): value is { deleted: boolean } {
   return isRecord(value) && isBoolean(value.deleted);
 }
 
+function isCountDeletedResponse(value: unknown): value is { deleted: number } {
+  return isRecord(value) && isNumber(value.deleted);
+}
+
+function isImagesResetResponse(
+  value: unknown,
+): value is { items: ImageMeta[]; restored: number } {
+  return (
+    isRecord(value) &&
+    isArrayOf(value.items, isImageMeta) &&
+    isNumber(value.restored)
+  );
+}
+
+function isPostsResetResponse(value: unknown): value is { restored: number } {
+  return isRecord(value) && isNumber(value.restored);
+}
+
 export function isPostRecord(value: unknown): value is PostRecord {
   return (
     isRecord(value) &&
@@ -112,6 +130,18 @@ export function deleteImage(id: string): Promise<{ deleted: boolean }> {
   );
 }
 
+export function clearImages(): Promise<{ deleted: number }> {
+  return requestJson("/api/v1/images", isCountDeletedResponse, {
+    method: "DELETE",
+  });
+}
+
+export function resetImages(): Promise<{ items: ImageMeta[]; restored: number }> {
+  return requestJson("/api/v1/images/reset", isImagesResetResponse, {
+    method: "POST",
+  });
+}
+
 export function fetchPosts(
   page = 1,
   pageSize = 50,
@@ -152,6 +182,18 @@ export function deletePost(id: number): Promise<{ deleted: boolean }> {
     isDeletedResponse,
     { method: "DELETE" },
   );
+}
+
+export function clearPosts(): Promise<{ deleted: number }> {
+  return requestJson("/api/v1/posts", isCountDeletedResponse, {
+    method: "DELETE",
+  });
+}
+
+export function resetPosts(): Promise<{ restored: number }> {
+  return requestJson("/api/v1/posts/reset", isPostsResetResponse, {
+    method: "POST",
+  });
 }
 
 export function fetchApps(): Promise<{ items: AppMeta[] }> {

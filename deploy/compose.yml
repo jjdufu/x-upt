@@ -11,9 +11,10 @@ services:
       X_UPT_DATA_DIR: /data
       X_UPT_ADMIN_TOKEN: ${X_UPT_ADMIN_TOKEN:-}
     ports:
-      - "${X_UPT_ADMIN_PORT:-18768}:18768"
-      - "16000-16008:16000-16008"
-      - "16010-16015:16010-16015"
+      - "${X_UPT_ADMIN_BIND:-0.0.0.0}:${X_UPT_ADMIN_PORT:-18768}:18768"
+      # Pre-reserved upstream port range (default 50 ports: 16000-16049).
+      # Disabled fronts do not listen inside the container until enabled via WebUI or cURL.
+      - "${X_UPT_FRONTS_BIND:-0.0.0.0}:${X_UPT_FRONTS_PORTS:-16000-16049}:${X_UPT_FRONTS_PORTS:-16000-16049}"
     volumes:
       - x_upt_data:/data
     healthcheck:

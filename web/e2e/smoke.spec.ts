@@ -62,7 +62,7 @@ function createPng16x16(seed: number): Buffer {
   ]);
 }
 
-test("blank precondition guard -> upload scene images -> unlock switches -> docs & contracts", async ({
+test("default builtin assets -> clear blocks switches -> reset & upload -> enable front -> docs & contracts", async ({
   page,
   request,
 }) => {
@@ -85,34 +85,43 @@ test("blank precondition guard -> upload scene images -> unlock switches -> docs
 
   await expect(photosSwitch).toBeVisible();
   await expect(imgdefSwitch).toBeVisible();
+  expect(await photosSwitch.isDisabled()).toBe(false);
+  expect(await imgdefSwitch.isDisabled()).toBe(false);
+  await expect(page.getByTestId("method-badge-x_upt.photos.render")).toHaveText("已停用");
+  await expect(page.getByTestId("method-badge-x_upt.imgdef.compare")).toHaveText("已停用");
+
+  await page.getByTestId("nav-assets").click();
+  await expect(page.getByTestId("image-scene-select")).toBeVisible();
+  await expect(page.locator('[data-testid^="image-item-"]')).toHaveCount(100);
+
+  // Clear all default images -> switches must lock to 未就绪
+  await page.getByTestId("image-clear-btn").click();
+  await page.getByTestId("image-clear-confirm").click();
+  await expect(page.locator('[data-testid^="image-item-"]')).toHaveCount(0);
+
+  await page.getByTestId("nav-fronts").click();
   expect(await photosSwitch.isDisabled()).toBe(true);
   expect(await imgdefSwitch.isDisabled()).toBe(true);
   await expect(page.getByTestId("method-badge-x_upt.photos.render")).toHaveText("未就绪");
   await expect(page.getByTestId("method-badge-x_upt.imgdef.compare")).toHaveText("未就绪");
 
+  // Restore default 100 images via UI button + upload 1 custom image
   await page.getByTestId("nav-assets").click();
-  await expect(page.getByTestId("image-scene-select")).toBeVisible();
+  await page.getByTestId("image-reset-btn").click();
+  await page.getByTestId("image-reset-confirm").click();
+  await expect(page.locator('[data-testid^="image-item-"]')).toHaveCount(100);
 
-  const scenes: ReadonlyArray<{ scene: "article_cover" | "avatar" | "banner"; seed: number }> = [
-    { scene: "article_cover", seed: 1 },
-    { scene: "avatar", seed: 2 },
-    { scene: "banner", seed: 3 },
-  ];
-
-  for (let i = 0; i < scenes.length; i += 1) {
-    const item = scenes[i]!;
-    await page.getByTestId("image-scene-select").selectOption(item.scene);
-    await page.getByTestId("image-file-input").setInputFiles({
-      name: `${item.scene}.png`,
-      mimeType: "image/png",
-      buffer: createPng16x16(item.seed),
-    });
-    const uploadBtn = page.getByTestId("image-upload-btn");
-    await expect(uploadBtn).toBeEnabled();
-    await uploadBtn.click();
-    await expect(uploadBtn).toBeDisabled();
-    await expect(page.locator('[data-testid^="image-item-"]')).toHaveCount(i + 1);
-  }
+  await page.getByTestId("image-scene-select").selectOption("article_cover");
+  await page.getByTestId("image-file-input").setInputFiles({
+    name: "custom_cover.png",
+    mimeType: "image/png",
+    buffer: createPng16x16(1),
+  });
+  const uploadBtn = page.getByTestId("image-upload-btn");
+  await expect(uploadBtn).toBeEnabled();
+  await uploadBtn.click();
+  await expect(uploadBtn).toBeDisabled();
+  await expect(page.locator('[data-testid^="image-item-"]')).toHaveCount(101);
 
   await page.getByTestId("nav-fronts").click();
   await expect(photosSwitch).toBeEnabled();

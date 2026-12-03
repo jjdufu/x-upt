@@ -190,13 +190,28 @@
     "/api/v1/images": {
       "get": {
         "operationId": "listImages",
-        "summary": "List imported benchmark images",
+        "summary": "List stored benchmark images",
         "responses": { "200": { "description": "Image list" } }
       },
       "post": {
         "operationId": "importImages",
         "summary": "Import one or more benchmark images via multipart or JSON",
         "responses": { "200": { "description": "Imported images" } }
+      },
+      "delete": {
+        "operationId": "clearImages",
+        "summary": "Clear all benchmark images when no image method is enabled",
+        "responses": {
+          "200": { "description": "Cleared count" },
+          "409": { "description": "Image method is currently active" }
+        }
+      }
+    },
+    "/api/v1/images/reset": {
+      "post": {
+        "operationId": "resetImages",
+        "summary": "Restore the 100 built-in deterministic 3-scene benchmark images",
+        "responses": { "200": { "description": "Restored image list and count" } }
       }
     },
     "/api/v1/images/{id}/raw": {
@@ -221,13 +236,21 @@
     "/api/v1/posts": {
       "get": {
         "operationId": "listPosts",
-        "summary": "Query imported posts",
+        "summary": "Query stored posts",
         "responses": { "200": { "description": "Posts page" } }
       },
       "post": {
         "operationId": "createPost",
         "summary": "Create or upsert a post record",
         "responses": { "200": { "description": "Saved post" } }
+      },
+      "delete": {
+        "operationId": "clearPosts",
+        "summary": "Clear all posts when x_upt.posts.search is disabled",
+        "responses": {
+          "200": { "description": "Cleared count" },
+          "409": { "description": "Posts search method is currently active" }
+        }
       }
     },
     "/api/v1/posts/import": {
@@ -235,6 +258,13 @@
         "operationId": "importPosts",
         "summary": "Batch import posts JSON array",
         "responses": { "200": { "description": "Import count" } }
+      }
+    },
+    "/api/v1/posts/reset": {
+      "post": {
+        "operationId": "resetPosts",
+        "summary": "Restore the 1,020 built-in deterministic default posts",
+        "responses": { "200": { "description": "Restored count" } }
       }
     },
     "/api/v1/posts/{id}": {

@@ -203,6 +203,28 @@ pub async fn delete_image(
     Ok(Json(serde_json::json!({ "deleted": true })))
 }
 
+/// `DELETE /api/v1/images` handler clearing all stored images when no image method is enabled.
+pub async fn clear_images(
+    State(state): State<AdminState>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let deleted = state.store().clear_images()?;
+    state.refresh_snapshot()?;
+    Ok(Json(serde_json::json!({ "deleted": deleted })))
+}
+
+/// `POST /api/v1/images/reset` handler restoring the 100 built-in 3-scene benchmark images.
+pub async fn reset_images(
+    State(state): State<AdminState>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let items = state.store().reset_default_images()?;
+    state.refresh_snapshot()?;
+    let restored = items.len();
+    Ok(Json(serde_json::json!({
+        "items": items,
+        "restored": restored,
+    })))
+}
+
 /// `GET /api/v1/posts` handler.
 pub async fn list_posts(
     State(state): State<AdminState>,
@@ -256,6 +278,24 @@ pub async fn delete_post(
     state.store().delete_post(id)?;
     state.refresh_snapshot()?;
     Ok(Json(serde_json::json!({ "deleted": true })))
+}
+
+/// `DELETE /api/v1/posts` handler clearing all posts when `posts.search` is disabled.
+pub async fn clear_posts(
+    State(state): State<AdminState>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let deleted = state.store().clear_posts()?;
+    state.refresh_snapshot()?;
+    Ok(Json(serde_json::json!({ "deleted": deleted })))
+}
+
+/// `POST /api/v1/posts/reset` handler restoring the 1,020 built-in default posts.
+pub async fn reset_posts(
+    State(state): State<AdminState>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let restored = state.store().reset_default_posts()?;
+    state.refresh_snapshot()?;
+    Ok(Json(serde_json::json!({ "restored": restored })))
 }
 
 /// `GET /api/v1/apps` handler.

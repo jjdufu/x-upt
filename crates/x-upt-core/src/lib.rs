@@ -1,6 +1,7 @@
 #![doc(test(attr(deny(warnings), forbid(unsafe_code))))]
 //! Pure domain models, precondition guards, deterministic business services, and API documentation models for `x-upt`.
 
+pub mod defaults;
 pub mod docs_model;
 pub mod domain;
 pub mod error;
@@ -209,6 +210,31 @@ mod tests {
         let specs = all_product_specs();
         assert_eq!(specs.len(), 64);
         assert!(find_product_spec("30000296").is_some());
+
+        let posts = crate::defaults::default_posts();
+        assert_eq!(posts.len(), crate::defaults::DEFAULT_POST_COUNT);
+        let grpc_u6 = posts
+            .iter()
+            .filter(|p| p.user_id == 6 && (p.title.contains("gRPC") || p.body.contains("gRPC")))
+            .collect::<Vec<_>>();
+        assert_eq!(grpc_u6.len(), 1);
+        assert_eq!(grpc_u6.first().map(|p| p.id), Some(18));
+
+        let imgs = crate::defaults::default_images()?;
+        assert_eq!(imgs.len(), crate::defaults::DEFAULT_IMAGE_COUNT);
+        let covers = imgs
+            .iter()
+            .filter(|i| i.scene == PhotoScene::ArticleCover)
+            .count();
+        let avatars = imgs
+            .iter()
+            .filter(|i| i.scene == PhotoScene::Avatar)
+            .count();
+        let banners = imgs
+            .iter()
+            .filter(|i| i.scene == PhotoScene::Banner)
+            .count();
+        assert_eq!((covers, avatars, banners), (40, 30, 30));
 
         let empty_custom = serde_json::Map::new();
         for spec in specs {

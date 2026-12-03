@@ -13,8 +13,8 @@
 | **前端目录** | `web/`（Vue 3 + TypeScript + Vite + pnpm + Tailwind CSS），生产构建产物 `web/dist` 编译期嵌入 `crates/x-upt` |
 | **WebUI 控制台监听** | 独立监听（默认 `0.0.0.0:18768`，由 `--admin-listen` / `X_UPT_ADMIN_LISTEN` 控制），默认免登录直连，支持通过 `--admin-token` / `X_UPT_ADMIN_TOKEN` 开启管理口令；API 前缀 `/api/v1`，健康检查 `/health` |
 | **模拟上游监听** | 9 个核心业务面（默认端口分配 `16000`–`16008`）+ 6 个信封协议面（默认端口分配 `16010`–`16015`）；初始全部处于关闭状态（不监听端口），通过 WebUI 开关动态启停 |
-| **零预置数据原则** | 仓库与初始数据库不预置任何测试图片、帖子数据、应用凭据或信封密钥；所有业务素材与凭据均由 WebUI 或管理 API 导入后持久化 |
-| **契约与文档真源** | [docs/API.md](./docs/API.md)、[docs/SPEC.md](./docs/SPEC.md)、`docs/ENVELOPE.md`、`proto/x_upt.proto`、`spec/x_upt.wsdl`，以及运行期同源生成的 `.fds`、GraphQL SDL 与 OpenAPI 3.0 JSON |
+| **默认素材与全关启动** | 代码算法确定性内置 1,020 条帖子与 100 张 3 场景基准图片（禁止向仓库提交静态图片目录或明文密钥文件），首次启动或空库升级时自动写入 `SQLite` 与 `<data-dir>/images/`；支持随时增删改、清空与一键恢复默认；应用凭据（`apps`）、信封密钥与信封画像保持零预置，所有接口与接入面开关默认关闭 |
+| **契约与文档真源** | [docs/API.md](./docs/API.md)、[docs/ADMIN_CURL.md](./docs/ADMIN_CURL.md)、[docs/SPEC.md](./docs/SPEC.md)、`docs/ENVELOPE.md`、`proto/x_upt.proto`、`spec/x_upt.wsdl`，以及运行期同源生成的 `.fds`、GraphQL SDL 与 OpenAPI 3.0 JSON |
 | **运行数据目录** | `--data-dir` / `X_UPT_DATA_DIR`（默认 `./data`，容器内 `/data`），统一存放 `x-upt.db`（SQLite WAL）、导入的图片文件与运行日志 |
 | **容器与编排** | 多阶段 [Dockerfile](./Dockerfile)（非 root 用户 `xupt` `10001:10001`）与 `deploy/compose.yml` 自包含编排配置 |
 
@@ -32,9 +32,10 @@
    - 所有接入面的监听 `host`、`port`、`tls`、`auth` 均存储在 `SQLite` 并支持在 WebUI 修改；`16000`–`16015` 仅作为新建初始化表记录时的默认建议端口号。
    - **严禁在业务处理逻辑、图片选图逻辑、前端页面、示例生成或验收脚本中写死固定端口号或写死特定样本文件名。**
 
-### 2. 零预置启动与接口开关前置门控（Precondition Guard）
-1. **初始全关与零预置素材**：
-   - 仓库内严禁存放预生成样本图目录或硬编码预置账号/密钥；全新 `--data-dir` 首次启动时，仅启动 WebUI 控制台端口（如 `18768`），15 个模拟接入面与 3 个核心业务接口默认全部为 `enabled = false`。
+### 2. 默认素材内置、全关启动与接口开关前置门控（Precondition Guard）
+1. **初始全关、内置默认核心素材与零预置凭据**：
+   - 仓库内严禁存放静态图片目录（如 `imgs/`）或硬编码预置账号/密钥；全新 `--data-dir` 首次启动时，仅启动 WebUI 控制台端口（如 `18768`），15 个模拟接入面与 3 个核心业务接口默认全部为 `enabled = false`。
+   - 首次初始化（或已有空库升级）时，由代码确定性算法自动向 `SQLite` 写入 1,020 条默认帖子，并向 `<data-dir>/images/` 写入 100 张 3 场景默认 PNG 基准图（`article_cover` 40 张、`avatar` 30 张、`banner` 30 张）；后续均按普通数据管理，支持随时增删改、清空与一键恢复默认，重启不会覆盖用户修改。应用凭据（`apps`）、信封密钥与信封画像初始均为 `0` 条。
 2. **业务子接口开启前置硬校验（不满足条件严禁开启）**：
    - **`photos.render`（图片渲染接口）**：未导入图片（或 `article_cover`、`avatar`、`banner` 任一场景下可用图片数为 `0`）时，**禁止开启**；后端开关接口必须拦截并返回 `409 Conflict` 结构化错误，前端开关置为禁用态并标注缺失条件。
    - **`imgdef.compare`（图片比对接口）**：图片库为空（已导入图片数为 `0`）时，**禁止开启**。
@@ -133,12 +134,12 @@ cargo fmt --all -- --check && \
 1. 执行 `cargo build --release --locked` 生成单二进制 `target/release/x-upt`（并验证 `docker build` 镜像构建）。
 2. 创建物理隔离的空目录 `TMP_RUN_DIR="$(mktemp -d)"`，仅放入 `x-upt` 二进制并指定空 `--data-dir "$TMP_RUN_DIR/data"` 拉起服务。
 3. 自动执行黑盒硬断言：
-   - **初始零预置与全关状态断言**：`GET /health` 返回 `200` JSON；`GET /api/v1/status` 断言 15 个接入面与 3 个业务子接口全部为 `enabled: false`，图片、帖子、凭据数量均为 `0`，且模拟上游端口均未监听。
-   - **前置门控拦截断言**：在未导入图片、帖子与凭据前，调用开启 `photos.render`、`imgdef.compare`、`posts.search` 及任一模拟接入面的接口，必须全部返回 `409 Conflict` JSON。
+   - **初始状态与默认核心素材断言**：`GET /health` 返回 `200` JSON；`GET /api/v1/status` 断言 15 个接入面与 3 个业务子接口全部为 `enabled: false`，模拟上游端口均未监听；默认已内置 `100` 张 3 场景图片与 `1,020` 条帖子，应用凭据与信封密钥数量均为 `0`。
+   - **清空、前置门控拦截与一键恢复断言**：调用 `DELETE /api/v1/images` 与 `DELETE /api/v1/posts` 清空核心素材后，开启 `photos.render`、`imgdef.compare`、`posts.search` 及任一模拟接入面必须全部返回 `409 Conflict` JSON；调用 `POST /api/v1/images/reset` 与 `POST /api/v1/posts/reset` 后可一键恢复 `100` 张图片与 `1,020` 条帖子。
    - **在线导入、热开启与 15 面全协议回归**：通过 `/api/v1/*` 接口导入测试图片、帖子数据、应用凭据与信封画像密钥，依次开启 3 个业务子接口与 15 个模拟接入面（零重启热绑定），运行 [test/acceptance.py](./test/acceptance.py) 与 [test/envelope_acceptance.py](./test/envelope_acceptance.py)，100% 通过；同时验证启用态下删除最后一张依赖图片被 `409` 拦截，关闭接入面开关后对应端口立即停止监听。
    - **SQLite 重启持久化断言**：重启 `x-upt` 进程（复用同一 `--data-dir`），断言已导入素材、配置及处于开启状态的接入面自动恢复并正常响应。
    - **内嵌前端、同源契约与 404 防穿透断言**：验证 `/` 与深层前端路由、`/assets/*` 哈希与 `immutable`/`nosniff` 头、5 类同源协议契约下载、`/api/v1/__nonexistent_probe__` JSON `404` 及 `/assets/__nonexistent__.js` `404`。
-   - **真实浏览器冒烟 E2E**：Playwright 跑通 `web/e2e/smoke.spec.ts`（验证未导入图片时图片接口开关禁用 → 页面导入图片 → 开启图片接口开关 → 查看在线接口文档与契约下载，全程 `console.error` 与 `pageerror` 为 `0`）。
+   - **真实浏览器冒烟 E2E**：Playwright 跑通 `web/e2e/smoke.spec.ts`（验证首次打开默认内置素材就绪且开关处于停用态 → 清空图片触发未就绪禁用态 → 一键恢复默认并上传自定义图片 → 开启图片接口开关与接入面 → 查看在线接口文档与契约下载，全程 `console.error` 与 `pageerror` 为 `0`）。
    - **优雅停机断言**：发送 `SIGTERM`，进程在 10 秒内以退出码 `0` 干净退出。
 4. 门禁脚本末行必须输出固定口令：`ALL GATES PASS`（单步输出 `GATE stepNN PASS`）。
 

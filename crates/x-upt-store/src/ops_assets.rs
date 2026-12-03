@@ -6,6 +6,7 @@ use std::path::Path;
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
+use x_upt_core::defaults::{default_images, default_posts};
 use x_upt_core::domain::{
     AppRecord, AuthMethod, FrontName, FrontRecord, MethodsState, is_known_method,
 };
@@ -184,6 +185,120 @@ pub fn delete_image(conn: &mut Connection, data_dir: &Path, id: &str) -> Result<
     tx.commit().map_err(db_err)?;
     drop(fs::remove_file(data_dir.join("images").join(rel_path)));
     Ok(())
+}
+
+/// Clears all benchmark images after verifying no image business method is enabled.
+///
+/// # Errors
+/// Returns [`AppError::Conflict`] if `photos.render` or `imgdef.compare` is enabled.
+pub fn clear_all_images(conn: &mut Connection, data_dir: &Path) -> Result<usize, AppError> {
+    let tx = conn.transaction().map_err(db_err)?;
+    let methods = load_methods_state(&tx)?;
+    let mut blocking = Vec::new();
+    if methods.photos_render {
+        blocking.push("x_upt.photos.render".to_string());
+    }
+    if methods.imgdef_compare {
+        blocking.push("x_upt.imgdef.compare".to_string());
+    }
+    if !blocking.is_empty() {
+        return Err(AppError::in_use(
+            "仍有图片业务子接口处于启用状态，请先停用后再清空图片素材",
+            blocking,
+        ));
+    }
+
+    let old_paths: Vec<String> = load_images_with_paths(&tx)?
+        .into_iter()
+        .map(|(_, rel)| rel)
+        .collect();
+    let deleted = old_paths.len();
+    tx.execute("DELETE FROM images", []).map_err(db_err)?;
+    tx.commit().map_err(db_err)?;
+
+    let images_dir = data_dir.join("images");
+    for rel in old_paths {
+        drop(fs::remove_file(images_dir.join(rel)));
+    }
+    Ok(deleted)
+}
+
+/// Replaces all stored images with the 100 built-in deterministic 3-scene benchmark PNGs.
+///
+/// # Errors
+/// Returns [`AppError::Internal`] on image generation, filesystem, or `SQLite` errors.
+pub fn reset_default_images(
+    conn: &mut Connection,
+    data_dir: &Path,
+) -> Result<Vec<ImageMeta>, AppError> {
+    let now = Utc::now().to_rfc3339();
+    let tx = conn.transaction().map_err(db_err)?;
+    let old_paths: Vec<String> = load_images_with_paths(&tx)?
+        .into_iter()
+        .map(|(_, rel)| rel)
+        .collect();
+    tx.execute("DELETE FROM images", []).map_err(db_err)?;
+    let metas = write_default_images_in_tx(&tx, data_dir, &now)?;
+    tx.commit().map_err(db_err)?;
+
+    let images_dir = data_dir.join("images");
+    for rel in old_paths {
+        drop(fs::remove_file(images_dir.join(rel)));
+    }
+    Ok(metas)
+}
+
+pub(crate) fn write_default_images_in_tx(
+    tx: &Connection,
+    data_dir: &Path,
+    now_rfc3339: &str,
+) -> Result<Vec<ImageMeta>, AppError> {
+    let specs = default_images().map_err(AppError::Internal)?;
+    let images_dir = data_dir.join("images");
+    fs::create_dir_all(&images_dir)
+        .map_err(|e| AppError::Internal(format!("create images dir failed: {e}")))?;
+
+    let mut stmt = tx
+        .prepare(
+            "INSERT OR IGNORE INTO images (
+                id, filename, scene, mime, width, height, size, ahash, rel_path, created_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        )
+        .map_err(db_err)?;
+
+    let mut out = Vec::with_capacity(specs.len());
+    for spec in specs {
+        let id = Uuid::new_v4().to_string();
+        let rel_path = format!("{id}.bin");
+        fs::write(images_dir.join(&rel_path), &spec.bytes)
+            .map_err(|e| AppError::Internal(format!("write default image failed: {e}")))?;
+        let size = u64::try_from(spec.bytes.len()).unwrap_or(0);
+        stmt.execute(params![
+            id,
+            spec.filename,
+            spec.scene.as_str(),
+            spec.mime,
+            i64::from(spec.width),
+            i64::from(spec.height),
+            u64_to_i64(size),
+            spec.ahash,
+            rel_path,
+            now_rfc3339,
+        ])
+        .map_err(db_err)?;
+        out.push(ImageMeta {
+            id,
+            filename: spec.filename.clone(),
+            scene: spec.scene,
+            mime: spec.mime.to_string(),
+            width: spec.width,
+            height: spec.height,
+            size,
+            ahash: spec.ahash.clone(),
+            created_at: now_rfc3339.to_string(),
+        });
+    }
+    Ok(out)
 }
 
 /// Queries paginated posts with optional keyword filter.
@@ -365,6 +480,54 @@ pub fn delete_post_by_id(conn: &mut Connection, id: u64) -> Result<(), AppError>
     tx.execute("DELETE FROM posts WHERE id = ?1", params![u64_to_i64(id)])
         .map_err(db_err)?;
     tx.commit().map_err(db_err)
+}
+
+/// Clears all posts after verifying `x_upt.posts.search` is not enabled.
+///
+/// # Errors
+/// Returns [`AppError::Conflict`] if `x_upt.posts.search` is currently enabled.
+pub fn clear_all_posts(conn: &mut Connection) -> Result<usize, AppError> {
+    let tx = conn.transaction().map_err(db_err)?;
+    let methods = load_methods_state(&tx)?;
+    if methods.posts_search {
+        return Err(AppError::in_use(
+            "x_upt.posts.search 启用中，请先停用后再清空帖子数据",
+            vec!["x_upt.posts.search".to_string()],
+        ));
+    }
+    let deleted = count_posts(&tx)?;
+    tx.execute("DELETE FROM posts", []).map_err(db_err)?;
+    tx.commit().map_err(db_err)?;
+    Ok(deleted)
+}
+
+/// Replaces all stored posts with the 1,020 built-in deterministic default posts.
+///
+/// # Errors
+/// Returns [`AppError::Internal`] on `SQLite` error.
+pub fn reset_default_posts(conn: &mut Connection) -> Result<usize, AppError> {
+    let tx = conn.transaction().map_err(db_err)?;
+    tx.execute("DELETE FROM posts", []).map_err(db_err)?;
+    let restored = insert_default_posts_in_tx(&tx)?;
+    tx.commit().map_err(db_err)?;
+    Ok(restored)
+}
+
+pub(crate) fn insert_default_posts_in_tx(tx: &Connection) -> Result<usize, AppError> {
+    let posts = default_posts();
+    let mut stmt = tx
+        .prepare("INSERT OR IGNORE INTO posts (id, user_id, title, body) VALUES (?1, ?2, ?3, ?4)")
+        .map_err(db_err)?;
+    for post in posts {
+        stmt.execute(params![
+            u64_to_i64(post.id),
+            u64_to_i64(post.user_id),
+            post.title,
+            post.body,
+        ])
+        .map_err(db_err)?;
+    }
+    Ok(posts.len())
 }
 
 fn validate_post_input(input: &PostInput) -> Result<(), AppError> {

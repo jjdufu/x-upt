@@ -13,6 +13,7 @@ import UiInput from "../components/ui/UiInput.vue";
 import UiSelect from "../components/ui/UiSelect.vue";
 import UiSwitch from "../components/ui/UiSwitch.vue";
 import UiTabs from "../components/ui/UiTabs.vue";
+import { isPageVisible } from "../composables/activity";
 import { useToast } from "../composables/useToast";
 
 const { push } = useToast();
@@ -94,7 +95,8 @@ function stopPolling(): void {
 function startPolling(): void {
   stopPolling();
   pollTimer = window.setInterval(() => {
-    void refreshCurrent();
+    if (!isPageVisible.value) return;
+    void fetchCurrent(true);
   }, 3000);
 }
 
@@ -106,8 +108,16 @@ watch(autoRefresh, (enabled) => {
   }
 });
 
-async function refreshCurrent(): Promise<void> {
-  loading.value = true;
+watch(isPageVisible, (visible) => {
+  if (visible && autoRefresh.value) {
+    void fetchCurrent(true);
+  }
+});
+
+async function fetchCurrent(background: boolean): Promise<void> {
+  if (!background) {
+    loading.value = true;
+  }
   try {
     if (activeSubTab.value === "jobs") {
       const res = await fetchJobs();
@@ -124,10 +134,18 @@ async function refreshCurrent(): Promise<void> {
       logs.value = res.items;
     }
   } catch (err) {
-    push(err instanceof ApiRequestError ? err.message : "日志读取失败", "error");
+    if (!background) {
+      push(err instanceof ApiRequestError ? err.message : "日志读取失败", "error");
+    }
   } finally {
-    loading.value = false;
+    if (!background) {
+      loading.value = false;
+    }
   }
+}
+
+async function refreshCurrent(): Promise<void> {
+  await fetchCurrent(false);
 }
 
 function resetFilters(): void {

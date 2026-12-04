@@ -7,6 +7,7 @@ import { fetchAuthSession, loginAdmin, logoutAdmin } from "./api/status";
 import UiButton from "./components/ui/UiButton.vue";
 import UiCard from "./components/ui/UiCard.vue";
 import UiInput from "./components/ui/UiInput.vue";
+import { isWindowFocused } from "./composables/activity";
 import { useToast } from "./composables/useToast";
 
 const route = useRoute();
@@ -144,7 +145,7 @@ onMounted(() => {
         class="mx-auto max-w-sm py-16"
       >
         <UiCard title="管理口令认证" test-id="login-card">
-          <form class="flex flex-1 flex-col space-y-4" @submit.prevent="handleLogin">
+          <form class="flex flex-1 flex-col space-y-4" autocomplete="off" @submit.prevent="handleLogin">
             <UiInput
               v-model="tokenInput"
               type="password"
@@ -174,7 +175,7 @@ onMounted(() => {
 
     <div
       class="pointer-events-none fixed right-4 bottom-4 z-50 flex max-w-sm flex-col gap-2"
-      aria-live="polite"
+      :aria-live="isWindowFocused ? 'polite' : 'off'"
     >
       <div
         v-for="t in toasts"

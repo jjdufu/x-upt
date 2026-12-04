@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.5](https://github.com/jjdufu/x-upt/compare/v0.1.4...v0.1.5) (2026-12-04)
+
+### Bug Fixes
+
+* **web:** 根治弹窗与后台轮询抢夺焦点问题 ([44be6a1](https://github.com/jjdufu/x-upt/commit/44be6a1b4862cf609a8c70ca6189889241c6a1da))
+
 ## [0.1.4](https://github.com/jjdufu/x-upt/compare/v0.1.3...v0.1.4) (2026-12-03)
 
 ### Features

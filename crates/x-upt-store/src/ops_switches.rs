@@ -48,6 +48,16 @@ pub fn update_global_settings(
             "过期时间与签名时间窗参数均须大于 0".to_string(),
         ));
     }
+    if !(1..=168).contains(&next.log_rotate_hours) {
+        return Err(AppError::InvalidInput(
+            "日志压缩间隔须在 1 到 168 小时之间".to_string(),
+        ));
+    }
+    if !(1..=3650).contains(&next.log_retain_days) {
+        return Err(AppError::InvalidInput(
+            "日志保留天数须在 1 到 3650 天之间".to_string(),
+        ));
+    }
     save_settings(conn, &next)?;
     Ok(next)
 }

@@ -442,6 +442,19 @@ impl AuthMethod {
     }
 }
 
+/// Default access log rotation interval in hours.
+pub const DEFAULT_LOG_ROTATE_HOURS: u64 = 3;
+/// Default compressed access log retention period in days.
+pub const DEFAULT_LOG_RETAIN_DAYS: u64 = 15;
+
+fn default_log_rotate_hours() -> u64 {
+    DEFAULT_LOG_ROTATE_HOURS
+}
+
+fn default_log_retain_days() -> u64 {
+    DEFAULT_LOG_RETAIN_DAYS
+}
+
 /// Global simulation settings persisted in `SQLite`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GlobalSettings {
@@ -461,6 +474,12 @@ pub struct GlobalSettings {
     pub sign_nonce_ttl_seconds: u64,
     /// Async job expiration timeout in seconds.
     pub job_expire_seconds: u64,
+    /// Access log rotation and gzip compression interval in hours (`1..=168`).
+    #[serde(default = "default_log_rotate_hours")]
+    pub log_rotate_hours: u64,
+    /// Compressed access log archive retention period in days (`1..=3650`).
+    #[serde(default = "default_log_retain_days")]
+    pub log_retain_days: u64,
 }
 
 impl Default for GlobalSettings {
@@ -474,6 +493,8 @@ impl Default for GlobalSettings {
             sign_window_seconds: 300,
             sign_nonce_ttl_seconds: 600,
             job_expire_seconds: 600,
+            log_rotate_hours: DEFAULT_LOG_ROTATE_HOURS,
+            log_retain_days: DEFAULT_LOG_RETAIN_DAYS,
         }
     }
 }

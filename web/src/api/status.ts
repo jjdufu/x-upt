@@ -60,7 +60,9 @@ export function isGlobalSettings(value: unknown): value is GlobalSettings {
     isNumber(value.token_max_per_client) &&
     isNumber(value.sign_window_seconds) &&
     isNumber(value.sign_nonce_ttl_seconds) &&
-    isNumber(value.job_expire_seconds)
+    isNumber(value.job_expire_seconds) &&
+    isNumber(value.log_rotate_hours) &&
+    isNumber(value.log_retain_days)
   );
 }
 

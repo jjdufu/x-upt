@@ -60,6 +60,10 @@ pub async fn update_settings(
     Json(payload): Json<GlobalSettings>,
 ) -> Result<Json<GlobalSettings>, ApiError> {
     let saved = state.store().update_settings(payload)?;
+    state
+        .supervisor()
+        .logger()
+        .update_policy(saved.log_rotate_hours, saved.log_retain_days);
     state.refresh_snapshot()?;
     Ok(Json(saved))
 }

@@ -114,7 +114,11 @@ async fn run_serve(cfg: RunConfig) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let logger = match AccessLogger::open(&cfg.data_dir) {
+    let logger = match AccessLogger::open_with_policy(
+        &cfg.data_dir,
+        initial_snap.settings.log_rotate_hours,
+        initial_snap.settings.log_retain_days,
+    ) {
         Ok(l) => l,
         Err(e) => {
             error!(error = %e, "failed to open access logger");
@@ -169,6 +173,7 @@ async fn run_serve(cfg: RunConfig) -> ExitCode {
         .await;
 
     drop(tokio::time::timeout(Duration::from_secs(8), supervisor.shutdown_all()).await);
+    supervisor.logger().shutdown();
 
     if let Err(e) = serve_res {
         error!(error = %e, "control-plane server error");

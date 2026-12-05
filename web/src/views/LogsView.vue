@@ -3,7 +3,8 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 
 import { ApiRequestError } from "../api/http";
 import { fetchJobs, fetchRecentLogs } from "../api/logs";
-import type { AccessLogEntry, JobEntry } from "../api/types";
+import { fetchSettings, updateSettings } from "../api/status";
+import type { AccessLogEntry, GlobalSettings, JobEntry } from "../api/types";
 import UiBadge from "../components/ui/UiBadge.vue";
 import UiButton from "../components/ui/UiButton.vue";
 import UiCard from "../components/ui/UiCard.vue";
@@ -13,7 +14,7 @@ import UiInput from "../components/ui/UiInput.vue";
 import UiSelect from "../components/ui/UiSelect.vue";
 import UiSwitch from "../components/ui/UiSwitch.vue";
 import UiTabs from "../components/ui/UiTabs.vue";
-import { isPageVisible } from "../composables/activity";
+import { isWindowFocused } from "../composables/activity";
 import { useToast } from "../composables/useToast";
 
 const { push } = useToast();
@@ -67,6 +68,13 @@ const logs = ref<AccessLogEntry[]>([]);
 const jobs = ref<JobEntry[]>([]);
 const selectedLog = ref<AccessLogEntry | null>(null);
 const detailOpen = ref(false);
+const logPolicyOpen = ref(false);
+const logPolicySaving = ref(false);
+const logPolicyCached = ref<GlobalSettings | null>(null);
+const logPolicyForm = reactive({
+  log_rotate_hours: 3,
+  log_retain_days: 15,
+});
 
 let pollTimer: number | null = null;
 
@@ -95,7 +103,7 @@ function stopPolling(): void {
 function startPolling(): void {
   stopPolling();
   pollTimer = window.setInterval(() => {
-    if (!isPageVisible.value) return;
+    if (!isWindowFocused.value) return;
     void fetchCurrent(true);
   }, 3000);
 }
@@ -108,8 +116,8 @@ watch(autoRefresh, (enabled) => {
   }
 });
 
-watch(isPageVisible, (visible) => {
-  if (visible && autoRefresh.value) {
+watch(isWindowFocused, (focused) => {
+  if (focused && autoRefresh.value) {
     void fetchCurrent(true);
   }
 });
@@ -166,6 +174,39 @@ function openDetail(entry: AccessLogEntry): void {
   detailOpen.value = true;
 }
 
+async function openLogPolicy(): Promise<void> {
+  try {
+    const current = await fetchSettings();
+    logPolicyCached.value = current;
+    logPolicyForm.log_rotate_hours = current.log_rotate_hours;
+    logPolicyForm.log_retain_days = current.log_retain_days;
+    logPolicyOpen.value = true;
+  } catch (err) {
+    push(err instanceof ApiRequestError ? err.message : "读取设置失败", "error");
+  }
+}
+
+async function saveLogPolicy(): Promise<void> {
+  if (!logPolicyCached.value) {
+    return;
+  }
+  logPolicySaving.value = true;
+  try {
+    const updated = await updateSettings({
+      ...logPolicyCached.value,
+      log_rotate_hours: Number(logPolicyForm.log_rotate_hours),
+      log_retain_days: Number(logPolicyForm.log_retain_days),
+    });
+    logPolicyCached.value = updated;
+    logPolicyOpen.value = false;
+    push("日志策略已保存", "success");
+  } catch (err) {
+    push(err instanceof ApiRequestError ? err.message : "保存失败", "error");
+  } finally {
+    logPolicySaving.value = false;
+  }
+}
+
 function formatPayload(payload: unknown): string {
   if (payload === undefined || payload === null) {
     return "{}";
@@ -215,6 +256,14 @@ onUnmounted(() => {
           />
           <span>每 3 秒自动刷新</span>
         </label>
+        <UiButton
+          size="sm"
+          variant="secondary"
+          test-id="logs-policy-btn"
+          @click="openLogPolicy"
+        >
+          日志策略
+        </UiButton>
         <UiButton
           size="sm"
           variant="secondary"
@@ -497,6 +546,47 @@ onUnmounted(() => {
           max-height-class="max-h-56"
         />
       </div>
+    </UiDialog>
+
+    <UiDialog
+      v-model:open="logPolicyOpen"
+      title="日志压缩策略"
+      test-id="logs-policy-dialog"
+    >
+      <form class="space-y-4" @submit.prevent="saveLogPolicy">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <UiInput
+            :model-value="logPolicyForm.log_rotate_hours"
+            type="number"
+            :min="1"
+            :max="168"
+            label="压缩间隔 (小时)"
+            placeholder="3"
+            test-id="logs-rotate-hours-input"
+            @update:model-value="(v) => (logPolicyForm.log_rotate_hours = Number(v))"
+          />
+          <UiInput
+            :model-value="logPolicyForm.log_retain_days"
+            type="number"
+            :min="1"
+            :max="3650"
+            label="保留天数"
+            placeholder="15"
+            test-id="logs-retain-days-input"
+            @update:model-value="(v) => (logPolicyForm.log_retain_days = Number(v))"
+          />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <UiButton variant="secondary" @click="logPolicyOpen = false">取消</UiButton>
+          <UiButton
+            type="submit"
+            :loading="logPolicySaving"
+            test-id="logs-policy-save-btn"
+          >
+            保存
+          </UiButton>
+        </div>
+      </form>
     </UiDialog>
   </div>
 </template>

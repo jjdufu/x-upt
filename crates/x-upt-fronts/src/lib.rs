@@ -11,6 +11,7 @@ mod fronts_soap;
 mod fronts_ws_job_env;
 pub mod http_guard;
 pub mod jobstore;
+mod log_archive;
 pub mod logger;
 pub mod snapshot;
 pub mod supervisor;

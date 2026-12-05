@@ -122,6 +122,8 @@ describe("API type guards", () => {
         sign_window_seconds: 300,
         sign_nonce_ttl_seconds: 600,
         job_expire_seconds: 600,
+        log_rotate_hours: 3,
+        log_retain_days: 15,
       },
       methods: [method],
       fronts: [front],

@@ -118,6 +118,8 @@ export interface GlobalSettings {
   sign_window_seconds: number;
   sign_nonce_ttl_seconds: number;
   job_expire_seconds: number;
+  log_rotate_hours: number;
+  log_retain_days: number;
 }
 
 export interface MethodStatus {

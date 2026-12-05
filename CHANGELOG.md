@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.6](https://github.com/jjdufu/x-upt/compare/v0.1.5...v0.1.6) (2026-12-05)
+
+### Features
+
+* **log:** 支持 x-upt.log 按周期自动切分 gzip 压缩与保留天数配置，并根治多桌面焦点抢夺 ([fa7587b](https://github.com/jjdufu/x-upt/commit/fa7587b7940cce5bbf22ca7612a363c16f53c6b7))
+
 ## [0.1.5](https://github.com/jjdufu/x-upt/compare/v0.1.4...v0.1.5) (2026-12-04)
 
 ### Bug Fixes

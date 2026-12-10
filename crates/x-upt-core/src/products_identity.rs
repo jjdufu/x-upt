@@ -37,11 +37,6 @@ const CITIES: [(&str, &str, &str, &str); 25] = [
     ("吉林省", "长春市", "南关区", "人民大街7088号正北128米"),
 ];
 
-const SURNAMES: [&str; 25] = [
-    "张", "王", "李", "赵", "陈", "刘", "杨", "黄", "周", "吴", "徐", "孙", "胡", "朱", "高", "林",
-    "何", "郭", "马", "罗", "梁", "宋", "郑", "谢", "韩",
-];
-
 pub(crate) fn build_identity_sample(
     product_id: &str,
     idx: usize,
@@ -146,22 +141,30 @@ pub(crate) fn build_location_sample(
 fn sample_driver_cert(idx: usize, custom_body: &Map<String, Value>) -> Value {
     let (prov, city, dist, _) = pick(&CITIES, idx, ("安徽省", "芜湖市", "镜湖区", ""));
     let person = str_field(custom_body, &["name"]).map_or_else(
-        || format!("{}明远", pick(&SURNAMES, idx, "王")),
+        || crate::synthetic::synthetic_person_name(idx),
+        ToString::to_string,
+    );
+    let id_doc = str_field(custom_body, &["idCode", "idNum"]).map_or_else(
+        || crate::synthetic::synthetic_id_card(idx),
+        ToString::to_string,
+    );
+    let mobile = str_field(custom_body, &["mobile"]).map_or_else(
+        || crate::synthetic::synthetic_mobile(idx),
         ToString::to_string,
     );
     let categories = ["01001", "02001", "03001", "09001", "11002"];
     let inner = json!({
         "nameOfPerson": person,
         "gender": if idx.is_multiple_of(3) { "2" } else { "1" },
-        "identityDocumentNumber": format!("340202198{}{:02}15{:03}X", idx % 9, (idx % 12) + 1, 100 + idx),
-        "qualificationCertificateNumber": format!("3402002020{:08}", 10_500 + idx * 73),
+        "identityDocumentNumber": id_doc,
+        "qualificationCertificateNumber": format!("9901002020{:08}", 10_500 + idx * 73),
         "qualificationCertificateCategoryCode": pick(&categories, idx, "02001"),
         "certificationUnit": format!("{city}交通运输管理处"),
         "licenseInitialReleaseDate": format!("2020{:02}16", (idx % 12) + 1),
         "periodStartDate": format!("2022{:02}01", (idx % 12) + 1),
         "periodEndDate": format!("2028{:02}01", (idx % 12) + 1),
         "communicationNumber": format!("{prov}{city}{dist}迎宾大道{}号", 18 + idx * 3),
-        "mobileTelephoneNumber": format!("138{:08}", 5120_0000 + idx * 1_913)
+        "mobileTelephoneNumber": mobile
     });
     json!(inner.to_string())
 }
@@ -212,7 +215,7 @@ fn sample_in_transit(idx: usize, custom_body: &Map<String, Value>) -> Value {
     let vno = str_field(custom_body, &["vnos"])
         .and_then(|s| s.split(',').next())
         .map_or_else(
-            || format!("鄂A{:05}_2", 31020 + idx * 41),
+            || format!("{}_2", crate::synthetic::synthetic_plate(idx, false)),
             ToString::to_string,
         );
     json!({
@@ -259,7 +262,7 @@ fn sample_latest_pos(idx: usize) -> Value {
 fn sample_transport_permit(idx: usize, custom_body: &Map<String, Value>) -> Value {
     let (_, city, _, _) = pick(&CITIES, idx, ("山东省", "济南市", "历下区", ""));
     let vno = str_field(custom_body, &["vehicleNumber"]).map_or_else(
-        || format!("鲁A{:05}", 60120 + idx * 53),
+        || crate::synthetic::synthetic_plate(idx, false),
         ToString::to_string,
     );
     let scopes = [
@@ -284,16 +287,16 @@ fn sample_transport_permit(idx: usize, custom_body: &Map<String, Value>) -> Valu
         "licensePlateTypeCode": "2",
         "periodEndDate": format!("2028{:02}15", (idx % 12) + 1),
         "periodStartDate": format!("2023{:02}16", (idx % 12) + 1),
-        "roadTransportCertificateNumber": format!("370102{:06}", 208_100 + idx * 29),
+        "roadTransportCertificateNumber": format!("990102{:06}", 208_100 + idx * 29),
         "vehicleClassification": pick(&classes, idx, "重型厢式货车"),
-        "vehicleCorporationName": format!("{city}远通现代供应链运输有限公司"),
+        "vehicleCorporationName": crate::synthetic::synthetic_company_name(idx),
         "vehicleHeight": format!("{}", 3650 + (idx % 6) * 60),
         "vehicleLength": format!("{}", 9600 + (idx % 5) * 600),
         "vehicleMaximumTractionWeight": if idx.is_multiple_of(2) { "40000" } else { "" },
         "vehicleNumber": vno,
         "vehicleTonnage": format!("{}", 12 + (idx % 20)),
         "vehicleWidth": "2550",
-        "vinNo": format!("LZZ5ELNB{:09}", 100_200_300 + idx * 419)
+        "vinNo": crate::synthetic::synthetic_vin(idx)
     });
     json!(inner.to_string())
 }

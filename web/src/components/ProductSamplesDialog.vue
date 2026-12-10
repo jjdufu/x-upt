@@ -195,7 +195,7 @@ async function handleResetSamples(): Promise<void> {
   mutating.value = true;
   try {
     await resetProductSamples(target.product_id);
-    push("已恢复默认 50 条真实模拟样本", "success");
+    push("已恢复默认 500 条真实模拟样本", "success");
     await loadSamples();
     emit("changed");
   } catch (err) {
@@ -218,7 +218,7 @@ function sampleTitle(item: ProductSample): string {
   <UiDialog
     :open="open"
     :title="product ? `${product.product_id} ${product.name} · 随机样本库` : '随机样本库'"
-    description="上游路由调用此产品接口时，将从下方活跃样本池中均匀随机抽取一条返回；支持按条删除预设样本、新增自定义样本或一键恢复默认 50 条。"
+    description="上游路由调用此产品接口时，将从下方活跃样本池中均匀随机抽取一条返回；支持按条删除预设样本、新增自定义样本或一键恢复默认 500 条。"
     max-width="2xl"
     test-id="product-samples-dialog"
     @update:open="(v) => emit('update:open', v)"
@@ -251,7 +251,7 @@ function sampleTitle(item: ProductSample): string {
             test-id="sample-reset-btn"
             @click="handleResetSamples"
           >
-            恢复默认 50 条
+            恢复默认 500 条
           </UiButton>
           <UiButton size="sm" variant="secondary" :loading="loading" @click="loadSamples">
             刷新

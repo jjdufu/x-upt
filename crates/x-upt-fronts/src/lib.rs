@@ -180,7 +180,7 @@ mod tests {
             .header("token", token)
             .header("content-type", "application/json")
             .body(axum::body::Body::from(
-                r#"{"productId":"30000105","accessId":"a1","customBody":{"license":"京A12080"}}"#,
+                r#"{"productId":"30000105","accessId":"a1","customBody":{"license":"京XM0101","licenseType":"02"}}"#,
             ))?;
         let call_resp = router.clone().oneshot(call_req).await?;
         assert!(t0.elapsed().as_millis() >= 20);
@@ -200,7 +200,7 @@ mod tests {
             .header("token", token)
             .header("content-type", "application/json")
             .body(axum::body::Body::from(
-                r#"{"productId":"30000101","accessId":"a2","customBody":{"vin":"LSV123"}}"#,
+                r#"{"productId":"30000101","accessId":"a2","customBody":{"vin":"L9ZAB12C4M0100001"}}"#,
             ))?;
         let off_resp = router.clone().oneshot(off_req).await?;
         let off_bytes = axum::body::to_bytes(off_resp.into_body(), 65536).await?;
@@ -219,7 +219,7 @@ mod tests {
             .header("token", token)
             .header("content-type", "application/json")
             .body(axum::body::Body::from(
-                r#"{"productId":"30000162","accessId":"async_01","customBody":{"vin":"LSVDF6C4X0009","style":"COMPLETE","adapt":"PC","photos":[]}}"#,
+                r#"{"productId":"30000162","accessId":"async_01","customBody":{"vin":"L9ZAB12C4M0100001","style":"COMPLETE","adapt":"PC","photos":[{"type":"1","url":"https://mock-assets.invalid/v/1.jpg"},{"type":"3","url":"https://mock-assets.invalid/v/3.jpg"}]}}"#,
             ))?;
         let async_resp = router.clone().oneshot(async_req).await?;
         let async_bytes = axum::body::to_bytes(async_resp.into_body(), 65536).await?;

@@ -15,6 +15,7 @@ mod products_enterprise;
 mod products_identity;
 mod products_vehicle;
 pub mod services;
+pub mod synthetic;
 
 #[cfg(test)]
 mod tests {
@@ -272,15 +273,50 @@ mod tests {
 
         let empty_custom = serde_json::Map::new();
         for spec in specs {
+            assert!(
+                crate::synthetic::validate_product_custom_body(spec.product_id, &empty_custom)
+                    .is_err(),
+                "product {} must reject empty customBody",
+                spec.product_id
+            );
+
+            let is_face = matches!(
+                spec.product_id,
+                "30000137" | "30000138" | "30000139" | "30000140"
+            );
             let mut distinct = HashSet::new();
             for idx in 0..SAMPLES_PER_PRODUCT {
-                let (code, sample) = generate_product_sample(
-                    spec,
-                    idx,
-                    &empty_custom,
-                    "http://127.0.0.1:16010",
-                    "tx001",
-                );
+                // Validate full 500 synthetic request payloads for non-face products, and first 10
+                // full JPEG encodings for face products to keep debug unit test runtime fast.
+                let cb = if !is_face || idx < 10 {
+                    let generated =
+                        crate::synthetic::generate_product_custom_body(spec.product_id, idx);
+                    let cb_str = serde_json::to_string(&generated)?;
+                    assert!(
+                        !cb_str.contains('*'),
+                        "product {} idx {} customBody must not use asterisk masking: {cb_str}",
+                        spec.product_id,
+                        idx
+                    );
+                    assert!(
+                        !cb_str.contains("示例参数值"),
+                        "product {} idx {} customBody must not contain placeholders",
+                        spec.product_id,
+                        idx
+                    );
+                    crate::synthetic::validate_product_custom_body(spec.product_id, &generated)
+                        .map_err(|e| {
+                            format!(
+                                "product {} idx {} failed validation: {e}",
+                                spec.product_id, idx
+                            )
+                        })?;
+                    generated
+                } else {
+                    empty_custom.clone()
+                };
+                let (code, sample) =
+                    generate_product_sample(spec, idx, &cb, "http://127.0.0.1:16010", "tx001");
                 assert_eq!(code, spec.success_code);
                 assert!(!sample.is_null());
                 distinct.insert(sample.to_string());
@@ -292,6 +328,16 @@ mod tests {
                 spec.name
             );
         }
+
+        // Verify placeholder and invalid portrait rejections.
+        let mut bad_face = serde_json::Map::new();
+        bad_face.insert("name".to_string(), serde_json::json!("林栖梧"));
+        bad_face.insert(
+            "idCode".to_string(),
+            serde_json::json!(crate::synthetic::synthetic_id_card(1)),
+        );
+        bad_face.insert("photo".to_string(), serde_json::json!("not-valid-base64"));
+        assert!(crate::synthetic::validate_product_custom_body("30000137", &bad_face).is_err());
         Ok(())
     }
 }

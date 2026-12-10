@@ -371,7 +371,7 @@ fn build_envelope_doc(
         port: f.port,
         enabled: f.enabled,
         summary: if f.name == FrontName::EnvelopeTokenPlain {
-            "支持 64 项真实业务产品接口模拟（getToken.do + route.do / zxIcInfoValidate，每接口 50 条随机样本）及自定义换票信封画像".into()
+            "支持 64 项真实业务产品接口模拟（getToken.do + route.do / zxIcInfoValidate，每接口 500 条无星号拟真样本与强校验）及自定义换票信封画像".into()
         } else {
             "按槽位提取参数、验签/换票/验凭据并按画像执行加解密，返回信封响应".into()
         },
@@ -396,7 +396,7 @@ fn append_product_gateway_docs(endpoints: &mut Vec<EndpointDoc>, base: &str) {
     endpoints.push(EndpointDoc {
         method: "POST".into(),
         path: "/route.do".into(),
-        description: "62 项业务产品统一路由入口（按 productId 30000101..30000164 分流，每接口 50 条模拟真实数据随机返回；支持 30000302 异步报告补充查询）".into(),
+        description: "62 项业务产品统一路由入口（按 productId 30000101..30000164 分流，校验业务入参并按每接口 500 条拟真样本随机返回；支持 30000302 异步报告补充查询）".into(),
         request_example: r#"{"productId":"30000105","accessId":"req_001","customBody":{"license":"京A12080"}}"#.into(),
         response_example: r#"{"resultCode":1000,"resultBody":{"carName":"比亚迪牌","plate":"京A12080","usage":"非营运"},"accessId":"req_001","transationId":"..."}"#.into(),
         curl_example: format!(r#"curl -X POST '{base}/route.do' -H 'token: <TOKEN>' -H 'Content-Type: application/json' -d '{{"productId":"30000105","accessId":"req_001","customBody":{{"license":"京A12080"}}}}'"#),

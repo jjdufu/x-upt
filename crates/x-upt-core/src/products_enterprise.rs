@@ -91,23 +91,24 @@ pub(crate) fn build_enterprise_sample(
 fn sample_enterprise_info(idx: usize, custom_body: &Map<String, Value>) -> Value {
     let (prov, prov_code, dist, dist_code) =
         pick(&ENT_PREFIXES, idx, ("北京市", "110000", "海淀区", "110108"));
-    let ent_name = str_field(custom_body, &["key"]).map_or_else(
-        || {
-            format!(
-                "{}{}有限公司",
-                prov.trim_end_matches('市'),
-                pick(&ENT_BRANDS, idx, "华辰科技")
-            )
-        },
+    let ent_name = str_field(custom_body, &["key", "companyName"]).map_or_else(
+        || crate::synthetic::synthetic_company_name(idx),
         ToString::to_string,
     );
-    let credit_code = format!("91{dist_code}MA{:08}X{}", 1020_3000 + idx * 57, idx % 9);
+    let credit_code = str_field(custom_body, &["regNo", "creditCode"]).map_or_else(
+        || crate::synthetic::synthetic_credit_code(idx),
+        ToString::to_string,
+    );
+    let frdb = str_field(custom_body, &["name"]).map_or_else(
+        || crate::synthetic::synthetic_person_name(idx),
+        ToString::to_string,
+    );
     json!([{
         "ENTNAME": ent_name,
         "SHXYDM": credit_code,
-        "REGNO": format!("{dist_code}00{:07}", 120_400 + idx * 33),
+        "REGNO": format!("99010000{:07}", 120_400 + idx * 33),
         "ORGID": format!("MA{:06}-{}", 201_000 + idx * 17, idx % 9),
-        "FRDB": pick(&LEGAL_REPS, idx, "陈建华"),
+        "FRDB": frdb,
         "REGCAP": (idx + 1) * 500,
         "REGCAPCUR": "人民币元",
         "REGCAPCUR_CODE": "156",

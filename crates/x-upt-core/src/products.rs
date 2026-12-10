@@ -8,8 +8,8 @@ use crate::products_enterprise::{build_async_report_sample, build_enterprise_sam
 use crate::products_identity::{build_identity_sample, build_location_sample};
 use crate::products_vehicle::{build_insurance_sample, build_vehicle_sample};
 
-/// Number of distinct realistic mock samples available per business product interface.
-pub const SAMPLES_PER_PRODUCT: usize = 50;
+/// Number of distinct realistic mock samples available per business product interface (`500`).
+pub const SAMPLES_PER_PRODUCT: usize = 500;
 
 /// Async report supplemental polling `productId` defined by the upstream specification.
 pub const ASYNC_POLL_PRODUCT_ID: &str = "30000302";
@@ -110,7 +110,7 @@ pub struct ProductCustomSample {
 /// Read-only view of one active preset or custom sample returned to the WebUI console.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProductSampleView {
-    /// Sample handle (`"builtin:0"`..`"builtin:49"` or `"custom:<id>"`).
+    /// Sample handle (`"builtin:0"`..`"builtin:499"` or `"custom:<id>"`).
     pub sample_id: String,
     /// `"builtin"` or `"custom"`.
     pub source: String,
@@ -118,6 +118,9 @@ pub struct ProductSampleView {
     pub result_code: i32,
     /// Simulated `resultBody` JSON value.
     pub result_body: Value,
+    /// Synthetic contract-compliant `customBody` paired with this built-in sample (omitted for custom samples).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_custom_body: Option<serde_json::Map<String, Value>>,
 }
 
 /// Persisted switch, latency, and active sample overrides for a single business product interface.
@@ -169,7 +172,7 @@ pub struct ProductStatusView {
     pub enabled: bool,
     /// Independent random latency override configuration.
     pub latency: LatencyPolicy,
-    /// Available realistic mock sample count (`50`).
+    /// Available realistic mock sample count (`500`).
     pub sample_count: usize,
 }
 
@@ -757,20 +760,21 @@ pub fn build_product_samples_view(
     state: Option<&ProductStateRecord>,
     base_url: &str,
 ) -> Vec<ProductSampleView> {
-    let empty_cb = serde_json::Map::new();
     let deleted = state.map_or(&[][..], |s| s.deleted_builtins.as_slice());
     let mut out = Vec::with_capacity(SAMPLES_PER_PRODUCT);
     for idx in 0..SAMPLES_PER_PRODUCT {
         if deleted.contains(&idx) {
             continue;
         }
-        let tx_demo = format!("tx_preset_{idx:02}");
-        let (code, body) = generate_product_sample(spec, idx, &empty_cb, base_url, &tx_demo);
+        let tx_demo = format!("tx_preset_{idx:03}");
+        let req_cb = crate::synthetic::generate_product_custom_body(spec.product_id, idx);
+        let (code, body) = generate_product_sample(spec, idx, &req_cb, base_url, &tx_demo);
         out.push(ProductSampleView {
             sample_id: format!("builtin:{idx}"),
             source: "builtin".to_string(),
             result_code: code,
             result_body: body,
+            request_custom_body: Some(req_cb),
         });
     }
     if let Some(st) = state {
@@ -780,6 +784,7 @@ pub fn build_product_samples_view(
                 source: "custom".to_string(),
                 result_code: custom.result_code,
                 result_body: custom.result_body.clone(),
+                request_custom_body: None,
             });
         }
     }

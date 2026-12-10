@@ -623,7 +623,7 @@ def run_product_gateway_assertions(admin_url: str, port: int) -> None:
         "POST",
         f"http://127.0.0.1:{port}/route.do",
         {"Content-Type": "application/json", "token": gw_token},
-        json.dumps({"productId": "30000105", "accessId": "acc_off", "customBody": {"license": "京A10001"}}).encode(),
+        json.dumps({"productId": "30000105", "accessId": "acc_off", "customBody": {"license": "京XM0101", "licenseType": "02"}}).encode(),
     )
     off_obj = json.loads(raw_off)
     log(
@@ -632,7 +632,7 @@ def run_product_gateway_assertions(admin_url: str, port: int) -> None:
         json.dumps(off_obj, ensure_ascii=False),
     )
 
-    # Enable 30000105 with fast latency, verify random realistic samples
+    # Enable 30000105 with fast latency, verify empty customBody is rejected (9909) and valid payload returns random samples
     st_en, _ = admin_req(
         admin_url,
         "PUT",
@@ -641,6 +641,19 @@ def run_product_gateway_assertions(admin_url: str, port: int) -> None:
     )
     log(st_en == 200, "products.switch.enable_30000105", f"status={st_en}")
 
+    st_bad, raw_bad = http(
+        "POST",
+        f"http://127.0.0.1:{port}/route.do",
+        {"Content-Type": "application/json", "token": gw_token},
+        json.dumps({"productId": "30000105", "accessId": "acc_bad", "customBody": {}}).encode(),
+    )
+    bad_obj = json.loads(raw_bad)
+    log(
+        st_bad == 200 and bad_obj.get("resultCode") == 9909,
+        "products.validation.empty_customBody_9909",
+        json.dumps(bad_obj, ensure_ascii=False),
+    )
+
     seen_samples: set[str] = set()
     for idx in range(15):
         st_call, raw_call = http(
@@ -648,7 +661,7 @@ def run_product_gateway_assertions(admin_url: str, port: int) -> None:
             f"http://127.0.0.1:{port}/route.do",
             {"Content-Type": "application/json", "token": gw_token},
             json.dumps(
-                {"productId": "30000105", "accessId": f"acc_{idx}", "customBody": {"license": "京A12080"}}
+                {"productId": "30000105", "accessId": f"acc_{idx}", "customBody": {"license": "京XM0101", "licenseType": "02"}}
             ).encode(),
         )
         call_obj = json.loads(raw_call)
@@ -672,7 +685,7 @@ def run_product_gateway_assertions(admin_url: str, port: int) -> None:
         "POST",
         f"http://127.0.0.1:{port}/route.do",
         {"Content-Type": "application/json", "token": gw_token},
-        json.dumps({"productId": "30000105", "accessId": "acc_lat", "customBody": {}}).encode(),
+        json.dumps({"productId": "30000105", "accessId": "acc_lat", "customBody": {"license": "京XM0101", "licenseType": "02"}}).encode(),
     )
     elapsed_ms = (time.monotonic() - t0) * 1000.0
     log(
@@ -692,7 +705,7 @@ def run_product_gateway_assertions(admin_url: str, port: int) -> None:
         "POST",
         f"http://127.0.0.1:{port}/zxIcInfoValidate",
         {"Content-Type": "application/json", "token": gw_token},
-        json.dumps({"productId": "30000155", "accessId": "acc_ent", "customBody": {"key": "科技"}}).encode(),
+        json.dumps({"productId": "30000155", "accessId": "acc_ent", "customBody": {"key": "星城星澜智联科技有限公司"}}).encode(),
     )
     ent_obj = json.loads(raw_ent)
     log(
@@ -710,7 +723,19 @@ def run_product_gateway_assertions(admin_url: str, port: int) -> None:
         "POST",
         f"http://127.0.0.1:{port}/route.do",
         {"Content-Type": "application/json", "token": gw_token},
-        json.dumps({"productId": "30000162", "accessId": "acc_async_01", "customBody": {"vin": "LSVFA49J232037048"}}).encode(),
+        json.dumps({
+            "productId": "30000162",
+            "accessId": "acc_async_01",
+            "customBody": {
+                "vin": "L9ZAB12C4M0100001",
+                "style": "COMPLETE",
+                "adapt": "PC",
+                "photos": [
+                    {"type": "1", "url": "https://mock-assets.invalid/vehicles/L9ZAB12C4M0100001/license.jpg"},
+                    {"type": "3", "url": "https://mock-assets.invalid/vehicles/L9ZAB12C4M0100001/holder.jpg"},
+                ],
+            },
+        }).encode(),
     )
     async_obj = json.loads(raw_async)
     tx_id = str(async_obj.get("transationId") or "")

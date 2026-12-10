@@ -17,6 +17,7 @@ use x_upt_core::products::{
     ASYNC_POLL_PRODUCT_ID, SAMPLES_PER_PRODUCT, find_product_spec, generate_product_sample,
     normalize_custom_body, pick_active_product_sample,
 };
+use x_upt_core::synthetic::validate_product_custom_body;
 use x_upt_store::dto::RuntimeSnapshotData;
 
 use crate::http_guard::{FrontCtx, attach_std_headers};
@@ -378,7 +379,6 @@ async fn dispatch_registered_product(
             call.raw_in,
         );
     }
-
     let prod_state = snap.products.get(spec.product_id);
     if !prod_state.is_some_and(|p| p.enabled) {
         return product_err(
@@ -386,6 +386,16 @@ async fn dispatch_registered_product(
             meta,
             req_id,
             (9960, "产品状态不正确"),
+            (call.access_id, call.tx_id),
+            call.raw_in,
+        );
+    }
+    if let Err(reason) = validate_product_custom_body(spec.product_id, &call.custom_map) {
+        return product_err(
+            ctx,
+            meta,
+            req_id,
+            (9909, &format!("参数错误: {reason}")),
             (call.access_id, call.tx_id),
             call.raw_in,
         );

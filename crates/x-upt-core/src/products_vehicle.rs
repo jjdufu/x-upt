@@ -50,20 +50,11 @@ const MODELS: [&str; 10] = [
 const LOSS_GRADES: [&str; 12] = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
 
 fn synth_vin(idx: usize) -> String {
-    let prefixes = [
-        "LSVDF6C4X",
-        "LGBH52E0X",
-        "LFV3A23C8",
-        "LSGJA52U1",
-        "LGWEF4A59",
-    ];
-    let p = pick(&prefixes, idx, "LSVDF6C4X");
-    format!("{p}N{:07}", 103_600 + idx * 137)
+    crate::synthetic::synthetic_vin(idx)
 }
 
 fn synth_plate(idx: usize) -> String {
-    let pref = pick(&PLATE_PREFIXES, idx, "京A");
-    format!("{pref}{:05}", 12080 + idx * 713)
+    crate::synthetic::synthetic_plate(idx, false)
 }
 
 pub(crate) fn build_vehicle_sample(

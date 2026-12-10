@@ -7,9 +7,11 @@ use serde_json::{Value, json};
 
 use crate::domain::FrontRecord;
 use crate::products::{
-    ProductCategory, ProductSpec, ProductStateRecord, all_product_specs, generate_product_sample,
+    ProductCategory, ProductSpec, ProductStateRecord, SAMPLES_PER_PRODUCT, all_product_specs,
+    generate_product_sample,
 };
 use crate::products_docs_data::PRODUCT_DOC_SPECS;
+use crate::synthetic::generate_product_custom_body;
 
 pub(crate) struct RawFieldSpec {
     pub(crate) name: &'static str,
@@ -20,7 +22,6 @@ pub(crate) struct RawFieldSpec {
 
 pub(crate) struct RawProductDocSpec {
     pub(crate) product_id: &'static str,
-    pub(crate) sample_custom_body_json: &'static str,
     pub(crate) request_fields: &'static [RawFieldSpec],
     pub(crate) response_fields: &'static [RawFieldSpec],
 }
@@ -121,10 +122,8 @@ fn build_one_product_doc(
     let raw_doc = PRODUCT_DOC_SPECS
         .iter()
         .find(|d| d.product_id == spec.product_id);
-    let sample_cb: Value = raw_doc
-        .and_then(|d| serde_json::from_str(d.sample_custom_body_json).ok())
-        .unwrap_or_else(|| json!({}));
-    let cb_map = sample_cb.as_object().cloned().unwrap_or_default();
+    let cb_map = generate_product_custom_body(spec.product_id, 0);
+    let sample_cb = Value::Object(cb_map.clone());
 
     let req_payload = json!({
         "productId": spec.product_id,
@@ -173,7 +172,7 @@ fn build_one_product_doc(
         category: spec.category,
         category_label: spec.category.label().to_string(),
         enabled: state.is_some_and(|s| s.enabled),
-        sample_count: state.map_or(50, ProductStateRecord::active_sample_count),
+        sample_count: state.map_or(SAMPLES_PER_PRODUCT, ProductStateRecord::active_sample_count),
         is_async: spec.is_async,
         method: "POST".to_string(),
         path: spec.path.to_string(),

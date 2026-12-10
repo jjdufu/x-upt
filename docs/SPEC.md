@@ -29,7 +29,7 @@ flowchart TD
 
 | 模块路径 | 职责边界 |
 |---|---|
-| `crates/x-upt-core` | 领域模型、单接口随机时延策略、开关前置门控纯函数、3 个确定性内存计算核、64 项真实业务产品接口（每接口 50 条模拟样本）、同源文档与 OpenAPI 生成器、31 列日志模型及统一错误类型 `AppError`（零网络、数据库、静态嵌入依赖） |
+| `crates/x-upt-core` | 领域模型、单接口随机时延策略、开关前置门控纯函数、3 个确定性内存计算核、64 项真实业务产品接口（每接口 500 条无星号拟真样本与强校验）、同源文档与 OpenAPI 生成器、31 列日志模型及统一错误类型 `AppError`（零网络、数据库、静态嵌入依赖） |
 | `crates/x-upt-crypto` | 10 种 HTTP 鉴权校验器、表单 `HMAC-SHA256` 双向签名、信封 3 种规范化拼串（`canon`）、闭集签名/加解密/密钥封装原语（`crypt`）、节流防重放 `NonceStore` 及密钥格式校验 |
 | `crates/x-upt-store` | 基于 bundled `rusqlite`（开启 `WAL` 与 `FOREIGN KEY`）管理 `<data-dir>/x-upt.db`，执行只追加幂等迁移（`v1`–`v4`，首次空库写入默认 1,020 条帖子与 500 张 3 场景图片），在数据库事务内原子完成素材增删清空恢复、单接口时延配置与开关前置校验 |
 | `crates/x-upt-fronts` | 实现 `FrontSupervisor`，动态热绑定/释放 15 个模拟接入面的 `TcpListener`，提供 64 项业务产品网关路由与异步报告生成，后台独立缓冲线程非阻塞刷写 `access_log`，基于 `ArcSwap` 只读快照实现高并发零锁竞争派发 |
@@ -132,7 +132,7 @@ x-upt version
 | 健康与会话 | `GET /health`、`GET /api/v1/auth/session`、`POST /api/v1/auth/login`、`POST /api/v1/auth/logout` | 服务探活与可选 `--admin-token` 会话登录/登出 |
 | 状态与全局参数 | `GET /api/v1/status`、`GET /api/v1/settings`、`PUT /api/v1/settings` | 汇总 3 个子接口与 15 个接入面的开启状态、`can_enable`、`missing_preconditions`、素材计数及全局延迟/TTL 参数 |
 | 业务子接口开关与时延 | `POST /api/v1/methods/{method}/enable`、`POST /api/v1/methods/{method}/disable`、`PUT /api/v1/methods/{method}/latency` | 前置门控开启/关闭 3 个业务子接口及独立配置单接口随机时延（冲突返回 `409`） |
-| 信封业务产品接口 | `GET /api/v1/envelope-products`、`PUT /api/v1/envelope-products/batch`、`PUT /api/v1/envelope-products/{product_id}`、`GET/POST /api/v1/envelope-products/{product_id}/samples`、`DELETE /api/v1/envelope-products/{product_id}/samples/{sample_id}`、`POST /api/v1/envelope-products/{product_id}/samples/reset` | 查询、单条或批量修改 64 项模拟业务产品接口开关与随机时延，展示、按条删除、新增及一键恢复默认 50 条模拟样本 |
+| 信封业务产品接口 | `GET /api/v1/envelope-products`、`PUT /api/v1/envelope-products/batch`、`PUT /api/v1/envelope-products/{product_id}`、`GET/POST /api/v1/envelope-products/{product_id}/samples`、`DELETE /api/v1/envelope-products/{product_id}/samples/{sample_id}`、`POST /api/v1/envelope-products/{product_id}/samples/reset` | 查询、单条或批量修改 64 项模拟业务产品接口开关与随机时延，展示、按条删除、新增及一键恢复默认 500 条无星号拟真样本 |
 | 接入面配置与开关 | `GET /api/v1/fronts`、`PUT /api/v1/fronts/{front}`、`POST /api/v1/fronts/{front}/enable`、`POST /api/v1/fronts/{front}/disable` | 修改接入面 `host:port`、TLS PEM、允许鉴权列表、接入面级独立时延及热绑定/热卸载端口 |
 | 基准图片库 | `GET /api/v1/images`、`POST /api/v1/images`、`GET /api/v1/images/{id}/raw`、`DELETE /api/v1/images/{id}`、`DELETE /api/v1/images`、`POST /api/v1/images/reset` | 上传 PNG/JPEG/GIF 场景图片（自动校验尺寸与计算 64 位 `aHash`）、原图预览、受门控保护的单删/清空与一键恢复 500 张默认图片（20–80 KB JPEG） |
 | 帖子数据集 | `GET /api/v1/posts`、`POST /api/v1/posts`、`POST /api/v1/posts/import`、`PUT /api/v1/posts/{id}`、`DELETE /api/v1/posts/{id}`、`DELETE /api/v1/posts`、`POST /api/v1/posts/reset` | 单条维护、JSON 数组批量导入、受门控保护的单删/清空与一键恢复 1,020 条默认帖子 |

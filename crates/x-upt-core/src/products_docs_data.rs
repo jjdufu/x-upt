@@ -5,7 +5,6 @@ use crate::products_docs::{RawFieldSpec, RawProductDocSpec};
 pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     RawProductDocSpec {
         product_id: "30000101",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -36,12 +35,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "新车购置价核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "新车购置价核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000102",
-        sample_custom_body_json: "{\"id\": \"示例参数值\", \"useProperty\": \"示例参数值\", \"mileage\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "id",
@@ -253,7 +251,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000103",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"license\": \"京A12080\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -302,12 +299,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "维保里程查询核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "维保里程查询核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000104",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"plateNumber\": \"京A12080\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -332,12 +328,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "营业车判定核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "营业车判定核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000105",
-        sample_custom_body_json: "{\"license\": \"京A12080\", \"model\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "license",
@@ -405,7 +400,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000106",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"plateNumber\": \"京A12080\", \"licenseType\": \"02\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -430,12 +424,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车架号与车牌号是否一致核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车架号与车牌号是否一致核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000107",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -454,12 +447,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车牌号归属地核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车牌号归属地核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000108",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"plateNumber\": \"京A12080\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -575,7 +567,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000109",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"plateNumber\": \"京A12080\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -655,7 +646,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000110",
-        sample_custom_body_json: "{\"zpp\": \"示例参数值\", \"ys\": \"示例参数值\", \"pzdj\": \"示例参数值\", \"nk\": \"示例参数值\", \"dmtpz\": \"示例参数值\", \"blhsj\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "zpp",
@@ -812,12 +802,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆信息查询-V1核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆信息查询-V1核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000111",
-        sample_custom_body_json: "{\"pp\": \"示例参数值\", \"zbzl\": \"示例参数值\", \"hxnbk\": \"示例参数值\", \"rlzl\": \"示例参数值\", \"hxnbc\": \"示例参数值\", \"cllx\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "pp",
@@ -974,12 +963,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆信息（新能源）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆信息（新能源）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000112",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\"}",
         request_fields: &[RawFieldSpec {
             name: "idNum",
             required: true,
@@ -990,12 +978,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆总价值核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆总价值核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000113",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"license\": \"京A12080\", \"licensePic\": \"示例参数值\", \"engineNo\": \"示例参数值\", \"registerDate\": \"示例参数值\", \"issueDate\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -1038,12 +1025,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆维修查询核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆维修查询核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000114",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1074,12 +1060,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆过户次数查询核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆过户次数查询核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000115",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1110,12 +1095,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车龄判定核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车龄判定核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000116",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1146,12 +1130,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "非营业车辆的风险价值核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "非营业车辆的风险价值核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000117",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1182,12 +1165,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "额定载客人数判定核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "额定载客人数判定核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000118",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"plateNumber\": \"京A12080\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -1254,12 +1236,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "二手车报告-简版核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "二手车报告-简版核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000119",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1290,12 +1271,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "交强险有效性判定核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "交强险有效性判定核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000120",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"expireDate\": \"示例参数值\", \"policyNumber\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -1320,12 +1300,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "保单一致性校验服务（日期）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "保单一致性校验服务（日期）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000121",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"insuredAmount\": \"示例参数值\", \"policyNumber\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -1350,12 +1329,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "保单一致性校验服务（机动车损失保险）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "保单一致性校验服务（机动车损失保险）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000122",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"insuredAmount\": \"示例参数值\", \"policyNumber\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -1380,12 +1358,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "保单一致性校验服务（机动车第三者责任保险）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "保单一致性校验服务（机动车第三者责任保险）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000123",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"insuredAmount\": \"示例参数值\", \"policyNumber\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -1410,12 +1387,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "保单一致性校验服务（机动车车上人员责任保险-司机）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "保单一致性校验服务（机动车车上人员责任保险-司机）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000124",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"liabilityLimit\": \"示例参数值\", \"policyNumber\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -1440,12 +1416,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "保单一致性校验（机动车车上人员责任保险-乘客）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "保单一致性校验（机动车车上人员责任保险-乘客）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000125",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\", \"policyNumber\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1482,12 +1457,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "保单号是否一致判定核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "保单号是否一致判定核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000126",
-        sample_custom_body_json: "{\"firstBeneficiary\": \"示例参数值\", \"idNum\": \"110101199003074518\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "firstBeneficiary",
@@ -1524,12 +1498,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "保单第一受益人判定核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "保单第一受益人判定核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000127",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"plateNumber\": \"京A12080\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -1675,7 +1648,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000128",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"dataState\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -1694,12 +1666,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "反欺诈-车辆出险情况分布（区间模式）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "反欺诈-车辆出险情况分布（区间模式）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000129",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"dataState\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -1718,12 +1689,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "反欺诈风险识别数据服务-损失部位标志核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "反欺诈风险识别数据服务-损失部位标志核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000130",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1754,12 +1724,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "商业险有效性判定核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "商业险有效性判定核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000131",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1790,12 +1759,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "是否购买三者险核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "是否购买三者险核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000132",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1826,12 +1794,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "是否购买盗抢险核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "是否购买盗抢险核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000133",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1862,12 +1829,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "是否购买车损险核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "是否购买车损险核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000134",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1898,12 +1864,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "被保险人证件号是否一致核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "被保险人证件号是否一致核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000135",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1934,12 +1899,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆出险次数查询核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆出险次数查询核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000136",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -1970,12 +1934,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆理赔情况查询核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆理赔情况查询核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000137",
-        sample_custom_body_json: "{\"name\": \"张伟\", \"idCode\": \"示例参数值\", \"photo\": \"<BASE64_PORTRAIT_JPEG>\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "name",
@@ -2013,7 +1976,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000138",
-        sample_custom_body_json: "{\"name\": \"张伟\", \"idCode\": \"示例参数值\", \"photo\": \"<BASE64_PORTRAIT_JPEG>\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "name",
@@ -2038,12 +2000,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "人像比对（DB原版-无分值）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "人像比对（DB原版-无分值）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000139",
-        sample_custom_body_json: "{\"name\": \"张伟\", \"idCode\": \"示例参数值\", \"photo\": \"<BASE64_PORTRAIT_JPEG>\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "name",
@@ -2068,12 +2029,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "人像比对（YS版-无分值）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "人像比对（YS版-无分值）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000140",
-        sample_custom_body_json: "{\"name\": \"张伟\", \"idCode\": \"示例参数值\", \"photo\": \"<BASE64_PORTRAIT_JPEG>\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "name",
@@ -2098,12 +2058,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "人像比对（中心版）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "人像比对（中心版）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000141",
-        sample_custom_body_json: "{\"idCode\": \"示例参数值\", \"name\": \"张伟\", \"startTime\": \"2025-01-01 00:00:00\", \"endTime\": \"2025-01-02 00:00:00\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idCode",
@@ -2134,12 +2093,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "身份证有效性核验核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "身份证有效性核验核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000142",
-        sample_custom_body_json: "{\"name\": \"张伟\", \"idCode\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "name",
@@ -2158,12 +2116,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "身份证简项接口规范（V1）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "身份证简项接口规范（V1）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000143",
-        sample_custom_body_json: "{\"name\": \"张伟\", \"idCode\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "name",
@@ -2182,12 +2139,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "身份证简项接口规范（V3）核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "身份证简项接口规范（V3）核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000144",
-        sample_custom_body_json: "{\"name\": \"张伟\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "name",
@@ -2218,12 +2174,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车主姓名是否一致判定核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车主姓名是否一致判定核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000145",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\", \"vin\": \"LSVFA49J232037048\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idNum",
@@ -2254,12 +2209,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车主身份证号是否一致判定核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车主身份证号是否一致判定核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000146",
-        sample_custom_body_json: "{\"plateColor\": \"蓝\", \"plateNum\": \"示例参数值\", \"name\": \"张伟\", \"idNum\": \"110101199003074518\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "plateColor",
@@ -2290,12 +2244,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆一致性-三要素核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆一致性-三要素核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000147",
-        sample_custom_body_json: "{\"name\": \"张伟\", \"idCode\": \"示例参数值\", \"mobile\": \"13800138000\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "name",
@@ -2320,12 +2273,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "运营商三要素核验核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "运营商三要素核验核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000148",
-        sample_custom_body_json: "{\"name\": \"张伟\", \"idCode\": \"示例参数值\", \"provinceCode\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "name",
@@ -2423,7 +2375,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000149",
-        sample_custom_body_json: "{\"plateNum\": \"示例参数值\", \"plateColor\": \"蓝\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "plateNum",
@@ -2442,12 +2393,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆入网核验核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆入网核验核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000150",
-        sample_custom_body_json: "{\"plateNum\": \"示例参数值\", \"time\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "plateNum",
@@ -2466,12 +2416,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆历史轨迹核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆历史轨迹核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000151",
-        sample_custom_body_json: "{\"plateNum\": \"示例参数值\", \"plateColor\": \"蓝\", \"startTime\": \"2025-01-01 00:00:00\", \"endTime\": \"2025-01-02 00:00:00\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "plateNum",
@@ -2502,12 +2451,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆历史轨迹V2核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆历史轨迹V2核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000152",
-        sample_custom_body_json: "{\"vnos\": \"示例参数值\", \"startLonlat\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vnos",
@@ -2544,12 +2492,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆在途管理核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆在途管理核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000153",
-        sample_custom_body_json: "{\"plateNum\": \"示例参数值\"}",
         request_fields: &[RawFieldSpec {
             name: "plateNum",
             required: true,
@@ -2560,12 +2507,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "车辆最新位置核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "车辆最新位置核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000154",
-        sample_custom_body_json: "{\"vehicleNumber\": \"示例参数值\", \"licensePlateTypeCode\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vehicleNumber",
@@ -2699,7 +2645,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000155",
-        sample_custom_body_json: "{\"key\": \"北京华辰智联科技有限公司\"}",
         request_fields: &[RawFieldSpec {
             name: "key",
             required: true,
@@ -2921,7 +2866,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000156",
-        sample_custom_body_json: "{\"idCode\": \"示例参数值\", \"name\": \"张伟\", \"regNo\": \"示例参数值\", \"companyName\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idCode",
@@ -2977,7 +2921,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000157",
-        sample_custom_body_json: "{\"idCode\": \"示例参数值\"}",
         request_fields: &[RawFieldSpec {
             name: "idCode",
             required: true,
@@ -2988,12 +2931,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "失信被执行人-个人核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "失信被执行人-个人核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000158",
-        sample_custom_body_json: "{\"key\": \"北京华辰智联科技有限公司\", \"keyType\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "key",
@@ -3012,12 +2954,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "失信被执行人-企业核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "失信被执行人-企业核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000159",
-        sample_custom_body_json: "{\"idCode\": \"示例参数值\", \"key\": \"北京华辰智联科技有限公司\", \"keyType\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "idCode",
@@ -3042,12 +2983,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "失信被执行人核验核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "失信被执行人核验核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000160",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\"}",
         request_fields: &[RawFieldSpec {
             name: "idNum",
             required: true,
@@ -3058,12 +2998,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "客户名下车辆统计核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "客户名下车辆统计核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000161",
-        sample_custom_body_json: "{\"idNum\": \"110101199003074518\"}",
         request_fields: &[RawFieldSpec {
             name: "idNum",
             required: true,
@@ -3074,12 +3013,11 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
             name: "resultBody",
             required: true,
             field_type: "String / Object",
-            description: "客户名下非营业车辆统计核验或查询结果值（支持 50 条预设及自定义样本）",
+            description: "客户名下非营业车辆统计核验或查询结果值（支持 500 条预设及自定义样本）",
         }],
     },
     RawProductDocSpec {
         product_id: "30000162",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"style\": \"示例参数值\", \"adapt\": \"示例参数值\", \"photos\": \"示例参数值\", \"type\": \"示例参数值\", \"url\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -3201,7 +3139,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000163",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"style\": \"示例参数值\", \"adapt\": \"示例参数值\", \"photos\": \"示例参数值\", \"type\": \"示例参数值\", \"url\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",
@@ -3311,7 +3248,6 @@ pub(crate) const PRODUCT_DOC_SPECS: [RawProductDocSpec; 64] = [
     },
     RawProductDocSpec {
         product_id: "30000164",
-        sample_custom_body_json: "{\"vin\": \"LSVFA49J232037048\", \"photos\": \"示例参数值\", \"type\": \"示例参数值\", \"url\": \"示例参数值\"}",
         request_fields: &[
             RawFieldSpec {
                 name: "vin",

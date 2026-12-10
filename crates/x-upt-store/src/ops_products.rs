@@ -195,6 +195,7 @@ pub fn add_product_sample(
         source: "custom".to_string(),
         result_code: code,
         result_body: payload.result_body,
+        request_custom_body: None,
     })
 }
 

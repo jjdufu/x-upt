@@ -331,7 +331,7 @@ mod tests {
             .header(header::ORIGIN, "http://127.0.0.1:18768")
             .header(header::CONTENT_TYPE, "application/json")
             .body(axum::body::Body::from(
-                r#"{"result_code":1000,"result_body":{"carName":"测试自定义品牌","vin":"LSV00000000000001"}}"#,
+                r#"{"result_code":1000,"result_body":{"carName":"测试自定义品牌","vin":"L9Z00000000000001"}}"#,
             ))?;
         let resp_add = app.clone().oneshot(req_add).await?;
         assert_eq!(resp_add.status(), StatusCode::OK);
@@ -352,14 +352,14 @@ mod tests {
             .body(axum::body::Body::empty())?;
         let resp_list = app.clone().oneshot(req_list).await?;
         assert_eq!(resp_list.status(), StatusCode::OK);
-        let bytes_list = axum::body::to_bytes(resp_list.into_body(), 524_288).await?;
+        let bytes_list = axum::body::to_bytes(resp_list.into_body(), 4 * 1024 * 1024).await?;
         let json_list: serde_json::Value = serde_json::from_slice(&bytes_list)?;
         assert_eq!(
             json_list
                 .get("items")
                 .and_then(serde_json::Value::as_array)
                 .map_or(0, Vec::len),
-            50
+            500
         );
 
         let req_rst = Request::builder()

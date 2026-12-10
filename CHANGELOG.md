@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.9](https://github.com/jjdufu/x-upt/compare/v0.1.8...v0.1.9) (2026-12-11)
+
+### Features
+
+* **products:** 64 项业务产品升级为每接口 500 条无星号拟真样本与强入参校验 ([14d8b85](https://github.com/jjdufu/x-upt/commit/14d8b85368df05de9ea12711e49325dc8fa9803c))
+
 ## [0.1.8](https://github.com/jjdufu/x-upt/compare/v0.1.7...v0.1.8) (2026-12-11)
 
 ### Features

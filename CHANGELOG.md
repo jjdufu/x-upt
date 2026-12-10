@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.8](https://github.com/jjdufu/x-upt/compare/v0.1.7...v0.1.8) (2026-12-11)
+
+### Features
+
+* **images:** 内置默认基准图升级为 500 张 20-80KB 连续分布 JPEG 并补充 WebUI 分页 ([c6a3027](https://github.com/jjdufu/x-upt/commit/c6a3027f3391d876f1282e761359e0411ffc6549))
+
 ## [0.1.7](https://github.com/jjdufu/x-upt/compare/v0.1.6...v0.1.7) (2026-12-10)
 
 ### Features

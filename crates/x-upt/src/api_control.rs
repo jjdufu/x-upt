@@ -63,7 +63,7 @@ pub async fn update_settings(
     state
         .supervisor()
         .logger()
-        .update_policy(saved.log_rotate_hours, saved.log_retain_days);
+        .update_policy(saved.log_rotate_hours, saved.log_retain_hours);
     state.refresh_snapshot()?;
     Ok(Json(saved))
 }

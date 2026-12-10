@@ -60,8 +60,8 @@ const settingsForm = reactive<GlobalSettings>({
   sign_window_seconds: 300,
   sign_nonce_ttl_seconds: 600,
   job_expire_seconds: 600,
-  log_rotate_hours: 3,
-  log_retain_days: 15,
+  log_rotate_hours: 1,
+  log_retain_hours: 3,
 });
 
 const frontDialogOpen = ref(false);
@@ -355,7 +355,7 @@ async function saveGlobalSettings(): Promise<void> {
       sign_nonce_ttl_seconds: Number(settingsForm.sign_nonce_ttl_seconds),
       job_expire_seconds: Number(settingsForm.job_expire_seconds),
       log_rotate_hours: Number(settingsForm.log_rotate_hours),
-      log_retain_days: Number(settingsForm.log_retain_days),
+      log_retain_hours: Number(settingsForm.log_retain_hours),
     });
     Object.assign(settingsForm, updated);
     settingsOpen.value = false;
@@ -678,19 +678,19 @@ onMounted(() => {
             :min="1"
             :max="168"
             label="日志压缩间隔 (小时)"
-            placeholder="3"
+            placeholder="1"
             test-id="settings-log-rotate-hours"
             @update:model-value="(v) => (settingsForm.log_rotate_hours = Number(v))"
           />
           <UiInput
-            :model-value="settingsForm.log_retain_days"
+            :model-value="settingsForm.log_retain_hours"
             type="number"
             :min="1"
-            :max="3650"
-            label="日志保留天数"
-            placeholder="15"
-            test-id="settings-log-retain-days"
-            @update:model-value="(v) => (settingsForm.log_retain_days = Number(v))"
+            :max="8760"
+            label="日志保留时长 (小时)"
+            placeholder="3"
+            test-id="settings-log-retain-hours"
+            @update:model-value="(v) => (settingsForm.log_retain_hours = Number(v))"
           />
         </div>
         <div class="flex justify-end gap-2 pt-2">

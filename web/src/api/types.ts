@@ -119,7 +119,7 @@ export interface GlobalSettings {
   sign_nonce_ttl_seconds: number;
   job_expire_seconds: number;
   log_rotate_hours: number;
-  log_retain_days: number;
+  log_retain_hours: number;
 }
 
 export interface MethodStatus {

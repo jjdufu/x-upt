@@ -53,9 +53,9 @@ pub fn update_global_settings(
             "日志压缩间隔须在 1 到 168 小时之间".to_string(),
         ));
     }
-    if !(1..=3650).contains(&next.log_retain_days) {
+    if !(1..=8760).contains(&next.log_retain_hours) {
         return Err(AppError::InvalidInput(
-            "日志保留天数须在 1 到 3650 天之间".to_string(),
+            "日志保留时长须在 1 到 8760 小时之间".to_string(),
         ));
     }
     save_settings(conn, &next)?;

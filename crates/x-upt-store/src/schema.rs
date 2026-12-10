@@ -136,6 +136,7 @@ pub fn init_database(
     apply_migration_v3(conn, now_rfc3339)?;
     apply_migration_v4(conn, data_dir, now_rfc3339)?;
     apply_migration_v5(conn, now_rfc3339)?;
+    apply_migration_v6(conn, now_rfc3339)?;
     seed_default_switches(conn)
 }
 
@@ -318,6 +319,33 @@ fn apply_migration_v5(conn: &mut Connection, now_rfc3339: &str) -> Result<(), Ap
     tx.commit().map_err(db_err)
 }
 
+fn apply_migration_v6(conn: &mut Connection, now_rfc3339: &str) -> Result<(), AppError> {
+    let applied: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = 6)",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(db_err)?;
+    if applied {
+        return Ok(());
+    }
+
+    let tx = conn.transaction().map_err(db_err)?;
+    ensure_column(
+        &tx,
+        "global_settings",
+        "log_retain_hours",
+        "INTEGER NOT NULL DEFAULT 3",
+    )?;
+    tx.execute(
+        "INSERT INTO schema_migrations (version, name, applied_at) VALUES (6, ?1, ?2)",
+        params!["log_retention_hours", now_rfc3339],
+    )
+    .map_err(db_err)?;
+    tx.commit().map_err(db_err)
+}
+
 fn ensure_column(conn: &Connection, table: &str, col: &str, col_def: &str) -> Result<(), AppError> {
     let mut stmt = conn
         .prepare(&format!("PRAGMA table_info({table})"))
@@ -345,7 +373,7 @@ fn seed_default_switches(conn: &mut Connection) -> Result<(), AppError> {
             id, latency_min_ms, latency_max_ms, token_expire_minutes,
             token_cleanup_seconds, token_max_per_client, sign_window_seconds,
             sign_nonce_ttl_seconds, job_expire_seconds,
-            log_rotate_hours, log_retain_days
+            log_rotate_hours, log_retain_hours
         ) VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             i64::try_from(def.latency_min_ms).unwrap_or(20),
@@ -356,8 +384,8 @@ fn seed_default_switches(conn: &mut Connection) -> Result<(), AppError> {
             i64::try_from(def.sign_window_seconds).unwrap_or(300),
             i64::try_from(def.sign_nonce_ttl_seconds).unwrap_or(600),
             i64::try_from(def.job_expire_seconds).unwrap_or(600),
-            i64::try_from(def.log_rotate_hours).unwrap_or(3),
-            i64::try_from(def.log_retain_days).unwrap_or(15),
+            i64::try_from(def.log_rotate_hours).unwrap_or(1),
+            i64::try_from(def.log_retain_hours).unwrap_or(3),
         ],
     )
     .map_err(db_err)?;

@@ -10,6 +10,8 @@ services:
       X_UPT_ADMIN_LISTEN: 0.0.0.0:18768
       X_UPT_DATA_DIR: /data
       X_UPT_ADMIN_TOKEN: ${X_UPT_ADMIN_TOKEN:-}
+      X_UPT_LOG_ROTATE_HOURS: ${X_UPT_LOG_ROTATE_HOURS:-1}
+      X_UPT_LOG_RETAIN_HOURS: ${X_UPT_LOG_RETAIN_HOURS:-3}
     ports:
       - "${X_UPT_ADMIN_BIND:-0.0.0.0}:${X_UPT_ADMIN_PORT:-18768}:18768"
       # Pre-reserved upstream port range (default 50 ports: 16000-16049).

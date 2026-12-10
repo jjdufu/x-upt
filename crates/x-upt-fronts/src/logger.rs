@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use http::{HeaderMap, header};
-use x_upt_core::domain::{DEFAULT_LOG_RETAIN_DAYS, DEFAULT_LOG_ROTATE_HOURS, FrontName};
+use x_upt_core::domain::{DEFAULT_LOG_RETAIN_HOURS, DEFAULT_LOG_ROTATE_HOURS, FrontName};
 use x_upt_core::error::AppError;
 use x_upt_core::logger_types::{
     LogEntry, LogEvent, level_of, omit_logged_images, redact_query, resolve_request_id_raw,
@@ -48,14 +48,14 @@ pub struct LogQuery {
 #[derive(Debug)]
 struct LogPolicyState {
     rotate_secs: AtomicU64,
-    retain_days: AtomicU64,
+    retain_hours: AtomicU64,
 }
 
 impl LogPolicyState {
-    fn new(rotate_secs: u64, retain_days: u64) -> Self {
+    fn new(rotate_secs: u64, retain_hours: u64) -> Self {
         Self {
             rotate_secs: AtomicU64::new(rotate_secs.max(1)),
-            retain_days: AtomicU64::new(retain_days.max(1)),
+            retain_hours: AtomicU64::new(retain_hours.max(1)),
         }
     }
 
@@ -63,15 +63,15 @@ impl LogPolicyState {
         Duration::from_secs(self.rotate_secs.load(Ordering::Relaxed).max(1))
     }
 
-    fn retain_days(&self) -> u64 {
-        self.retain_days.load(Ordering::Relaxed).max(1)
+    fn retain_hours(&self) -> u64 {
+        self.retain_hours.load(Ordering::Relaxed).max(1)
     }
 
-    fn update_hours_days(&self, rotate_hours: u64, retain_days: u64) {
+    fn update_hours(&self, rotate_hours: u64, retain_hours: u64) {
         let secs = rotate_hours.max(1).saturating_mul(SECS_PER_HOUR);
         self.rotate_secs.store(secs, Ordering::Relaxed);
-        self.retain_days
-            .store(retain_days.max(1), Ordering::Relaxed);
+        self.retain_hours
+            .store(retain_hours.max(1), Ordering::Relaxed);
     }
 }
 
@@ -105,31 +105,31 @@ pub struct AccessLogger {
 }
 
 impl AccessLogger {
-    /// Opens `<data_dir>/logs/x-upt.log` with default rotation (`3h`) and retention (`15d`).
+    /// Opens `<data_dir>/logs/x-upt.log` with default rotation (`1h`) and retention (`3h`).
     ///
     /// # Errors
     /// Returns [`AppError::Internal`] if log directory/file creation or thread spawning fails.
     pub fn open(data_dir: &Path) -> Result<Self, AppError> {
-        Self::open_with_policy(data_dir, DEFAULT_LOG_ROTATE_HOURS, DEFAULT_LOG_RETAIN_DAYS)
+        Self::open_with_policy(data_dir, DEFAULT_LOG_ROTATE_HOURS, DEFAULT_LOG_RETAIN_HOURS)
     }
 
-    /// Opens `<data_dir>/logs/x-upt.log` with custom rotation interval (hours) and retention (days).
+    /// Opens `<data_dir>/logs/x-upt.log` with custom rotation interval (hours) and retention (hours).
     ///
     /// # Errors
     /// Returns [`AppError::Internal`] if log directory/file creation or thread spawning fails.
     pub fn open_with_policy(
         data_dir: &Path,
         rotate_hours: u64,
-        retain_days: u64,
+        retain_hours: u64,
     ) -> Result<Self, AppError> {
         let rotate_secs = rotate_hours.max(1).saturating_mul(SECS_PER_HOUR);
-        Self::open_with_interval_secs(data_dir, rotate_secs, retain_days)
+        Self::open_with_interval_secs(data_dir, rotate_secs, retain_hours)
     }
 
     fn open_with_interval_secs(
         data_dir: &Path,
         rotate_secs: u64,
-        retain_days: u64,
+        retain_hours: u64,
     ) -> Result<Self, AppError> {
         let logs_dir = data_dir.join("logs");
         std::fs::create_dir_all(&logs_dir)
@@ -139,7 +139,7 @@ impl AccessLogger {
             .map_err(|e| AppError::Internal(format!("open access log failed: {e}")))?;
         let has_initial_data = file.metadata().is_ok_and(|m| m.len() > 0);
 
-        let policy = Arc::new(LogPolicyState::new(rotate_secs, retain_days));
+        let policy = Arc::new(LogPolicyState::new(rotate_secs, retain_hours));
         let (compress_tx, compress_rx) = mpsc::channel::<CompressCmd>();
         let compress_dir = logs_dir.clone();
         let compress_policy = Arc::clone(&policy);
@@ -185,7 +185,7 @@ impl AccessLogger {
             writer_tx: None,
             policy: Arc::new(LogPolicyState::new(
                 DEFAULT_LOG_ROTATE_HOURS.saturating_mul(SECS_PER_HOUR),
-                DEFAULT_LOG_RETAIN_DAYS,
+                DEFAULT_LOG_RETAIN_HOURS,
             )),
             handles: Arc::new(Mutex::new(WorkerHandles::default())),
             ring: Arc::new(Mutex::new(VecDeque::with_capacity(RING_CAPACITY))),
@@ -193,9 +193,9 @@ impl AccessLogger {
         }
     }
 
-    /// Updates rotation interval (hours) and archive retention (days) dynamically without restart.
-    pub fn update_policy(&self, rotate_hours: u64, retain_days: u64) {
-        self.policy.update_hours_days(rotate_hours, retain_days);
+    /// Updates rotation interval (hours) and archive retention (hours) dynamically without restart.
+    pub fn update_policy(&self, rotate_hours: u64, retain_hours: u64) {
+        self.policy.update_hours(rotate_hours, retain_hours);
         if let Some(tx) = &self.writer_tx {
             drop(tx.send(LogCmd::PolicyUpdated));
         }
@@ -426,15 +426,15 @@ impl WriterLoopCtx {
 }
 
 fn run_compress_worker(logs_dir: &Path, policy: &Arc<LogPolicyState>, rx: &Receiver<CompressCmd>) {
-    recover_and_sweep(logs_dir, policy.retain_days());
+    recover_and_sweep(logs_dir, policy.retain_hours());
     while let Ok(cmd) = rx.recv() {
         match cmd {
             CompressCmd::Archive(path) => {
                 drop(compress_file_to_gz(&path));
-                cleanup_expired_gz(logs_dir, policy.retain_days());
+                cleanup_expired_gz(logs_dir, policy.retain_hours());
             }
             CompressCmd::Sweep => {
-                cleanup_expired_gz(logs_dir, policy.retain_days());
+                cleanup_expired_gz(logs_dir, policy.retain_hours());
             }
             CompressCmd::Shutdown => break,
         }

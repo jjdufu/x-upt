@@ -15,7 +15,7 @@ const ARCHIVE_PREFIX: &str = "x-upt.";
 const ARCHIVE_LOG_SUFFIX: &str = ".log";
 const ARCHIVE_GZ_SUFFIX: &str = ".log.gz";
 const TEMP_GZ_SUFFIX: &str = ".gz.tmp";
-const SECS_PER_DAY: u64 = 86_400;
+const SECS_PER_HOUR: u64 = 3_600;
 
 /// Returns the active log file path `<logs_dir>/x-upt.log`.
 #[must_use]
@@ -91,8 +91,8 @@ fn with_appended_ext(path: &Path, suffix: &str) -> PathBuf {
 }
 
 /// Cleans leftover `.gz.tmp` files, finishes compressing leftover rotated `.log` files,
-/// and removes `.log.gz` archives older than `retain_days`.
-pub(crate) fn recover_and_sweep(logs_dir: &Path, retain_days: u64) {
+/// and removes `.log.gz` archives older than `retain_hours`.
+pub(crate) fn recover_and_sweep(logs_dir: &Path, retain_hours: u64) {
     let Ok(entries) = fs::read_dir(logs_dir) else {
         return;
     };
@@ -107,12 +107,12 @@ pub(crate) fn recover_and_sweep(logs_dir: &Path, retain_days: u64) {
             drop(compress_file_to_gz(&path));
         }
     }
-    cleanup_expired_gz(logs_dir, retain_days);
+    cleanup_expired_gz(logs_dir, retain_hours);
 }
 
-/// Removes compressed `x-upt.*.log.gz` archives older than `retain_days`.
-pub(crate) fn cleanup_expired_gz(logs_dir: &Path, retain_days: u64) {
-    let cutoff_secs = retain_days.max(1).saturating_mul(SECS_PER_DAY);
+/// Removes compressed `x-upt.*.log.gz` archives older than `retain_hours`.
+pub(crate) fn cleanup_expired_gz(logs_dir: &Path, retain_hours: u64) {
+    let cutoff_secs = retain_hours.max(1).saturating_mul(SECS_PER_HOUR);
     let Some(cutoff) = SystemTime::now().checked_sub(Duration::from_secs(cutoff_secs)) else {
         return;
     };

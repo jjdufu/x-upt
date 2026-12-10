@@ -72,8 +72,8 @@ const logPolicyOpen = ref(false);
 const logPolicySaving = ref(false);
 const logPolicyCached = ref<GlobalSettings | null>(null);
 const logPolicyForm = reactive({
-  log_rotate_hours: 3,
-  log_retain_days: 15,
+  log_rotate_hours: 1,
+  log_retain_hours: 3,
 });
 
 let pollTimer: number | null = null;
@@ -179,7 +179,7 @@ async function openLogPolicy(): Promise<void> {
     const current = await fetchSettings();
     logPolicyCached.value = current;
     logPolicyForm.log_rotate_hours = current.log_rotate_hours;
-    logPolicyForm.log_retain_days = current.log_retain_days;
+    logPolicyForm.log_retain_hours = current.log_retain_hours;
     logPolicyOpen.value = true;
   } catch (err) {
     push(err instanceof ApiRequestError ? err.message : "读取设置失败", "error");
@@ -195,7 +195,7 @@ async function saveLogPolicy(): Promise<void> {
     const updated = await updateSettings({
       ...logPolicyCached.value,
       log_rotate_hours: Number(logPolicyForm.log_rotate_hours),
-      log_retain_days: Number(logPolicyForm.log_retain_days),
+      log_retain_hours: Number(logPolicyForm.log_retain_hours),
     });
     logPolicyCached.value = updated;
     logPolicyOpen.value = false;
@@ -561,19 +561,19 @@ onUnmounted(() => {
             :min="1"
             :max="168"
             label="压缩间隔 (小时)"
-            placeholder="3"
+            placeholder="1"
             test-id="logs-rotate-hours-input"
             @update:model-value="(v) => (logPolicyForm.log_rotate_hours = Number(v))"
           />
           <UiInput
-            :model-value="logPolicyForm.log_retain_days"
+            :model-value="logPolicyForm.log_retain_hours"
             type="number"
             :min="1"
-            :max="3650"
-            label="保留天数"
-            placeholder="15"
-            test-id="logs-retain-days-input"
-            @update:model-value="(v) => (logPolicyForm.log_retain_days = Number(v))"
+            :max="8760"
+            label="保留时长 (小时)"
+            placeholder="3"
+            test-id="logs-retain-hours-input"
+            @update:model-value="(v) => (logPolicyForm.log_retain_hours = Number(v))"
           />
         </div>
         <div class="flex justify-end gap-2 pt-2">

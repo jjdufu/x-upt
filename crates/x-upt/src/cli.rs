@@ -32,6 +32,10 @@ pub struct RunConfig {
     pub data_dir: PathBuf,
     /// Optional management bearer/login token.
     pub admin_token: Option<String>,
+    /// Optional startup override for access log rotation & compression interval in hours (`1..=168`).
+    pub log_rotate_hours: Option<u64>,
+    /// Optional startup override for compressed access log retention in hours (`1..=8760`).
+    pub log_retain_hours: Option<u64>,
 }
 
 /// Parses `std::env::args()` and `X_UPT_*` environment variables into a [`Command`].
@@ -89,6 +93,8 @@ where
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
+    let mut log_rotate_hours = parse_env_u64("X_UPT_LOG_ROTATE_HOURS")?;
+    let mut log_retain_hours = parse_env_u64("X_UPT_LOG_RETAIN_HOURS")?;
 
     while let Some(arg) = vec_args.get(idx) {
         match arg.as_str() {
@@ -114,8 +120,43 @@ where
                 admin_token = (!trimmed.is_empty()).then_some(trimmed);
                 idx += 2;
             }
+            "--log-rotate-hours" => {
+                let val = vec_args
+                    .get(idx + 1)
+                    .ok_or_else(|| "missing value for --log-rotate-hours".to_string())?;
+                let parsed: u64 = val
+                    .trim()
+                    .parse()
+                    .map_err(|_| format!("invalid --log-rotate-hours '{val}'"))?;
+                log_rotate_hours = Some(parsed);
+                idx += 2;
+            }
+            "--log-retain-hours" => {
+                let val = vec_args
+                    .get(idx + 1)
+                    .ok_or_else(|| "missing value for --log-retain-hours".to_string())?;
+                let parsed: u64 = val
+                    .trim()
+                    .parse()
+                    .map_err(|_| format!("invalid --log-retain-hours '{val}'"))?;
+                log_retain_hours = Some(parsed);
+                idx += 2;
+            }
             other => return Err(format!("unknown option: {other}")),
         }
+    }
+
+    if let Some(h) = log_rotate_hours
+        && !(1..=168).contains(&h)
+    {
+        return Err(format!("invalid --log-rotate-hours '{h}': must be 1..=168"));
+    }
+    if let Some(h) = log_retain_hours
+        && !(1..=8760).contains(&h)
+    {
+        return Err(format!(
+            "invalid --log-retain-hours '{h}': must be 1..=8760"
+        ));
     }
 
     let admin_addr: SocketAddr = admin_listen
@@ -127,12 +168,28 @@ where
         admin_listen,
         data_dir: PathBuf::from(data_dir),
         admin_token,
+        log_rotate_hours,
+        log_retain_hours,
     };
     if mode == "check" {
         Ok(Command::Check(cfg))
     } else {
         Ok(Command::Serve(cfg))
     }
+}
+
+fn parse_env_u64(key: &str) -> Result<Option<u64>, String> {
+    let Some(raw) = std::env::var(key).ok() else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    trimmed
+        .parse::<u64>()
+        .map(Some)
+        .map_err(|_| format!("invalid {key} '{raw}'"))
 }
 
 /// Usage help text for `x-upt --help`.
@@ -142,9 +199,11 @@ pub fn help_text() -> &'static str {
      USAGE:\n  \
        x-upt [serve|check|version] [OPTIONS]\n\n\
      OPTIONS:\n  \
-       --admin-listen <ADDR>  Control-plane listen address (env: X_UPT_ADMIN_LISTEN, default: 0.0.0.0:18768)\n  \
-       --data-dir <DIR>       SQLite & asset directory (env: X_UPT_DATA_DIR, default: ./data)\n  \
-       --admin-token <TOKEN>  Optional management token (env: X_UPT_ADMIN_TOKEN)\n  \
-       -h, --help             Show help\n  \
-       -V, --version          Show version\n"
+       --admin-listen <ADDR>      Control-plane listen address (env: X_UPT_ADMIN_LISTEN, default: 0.0.0.0:18768)\n  \
+       --data-dir <DIR>           SQLite & asset directory (env: X_UPT_DATA_DIR, default: ./data)\n  \
+       --admin-token <TOKEN>      Optional management token (env: X_UPT_ADMIN_TOKEN)\n  \
+       --log-rotate-hours <HOURS> Log rotation & gzip interval in hours, 1..=168 (env: X_UPT_LOG_ROTATE_HOURS, default: 1)\n  \
+       --log-retain-hours <HOURS> Compressed log retention in hours, 1..=8760 (env: X_UPT_LOG_RETAIN_HOURS, default: 3)\n  \
+       -h, --help                 Show help\n  \
+       -V, --version              Show version\n"
 }

@@ -19,7 +19,7 @@ pub(crate) fn load_settings(conn: &Connection) -> Result<GlobalSettings, AppErro
     conn.query_row(
         "SELECT latency_min_ms, latency_max_ms, token_expire_minutes, token_cleanup_seconds,
                 token_max_per_client, sign_window_seconds, sign_nonce_ttl_seconds, job_expire_seconds,
-                log_rotate_hours, log_retain_days
+                log_rotate_hours, log_retain_hours
          FROM global_settings WHERE id = 1",
         [],
         |row| {
@@ -33,7 +33,7 @@ pub(crate) fn load_settings(conn: &Connection) -> Result<GlobalSettings, AppErro
                 sign_nonce_ttl_seconds: i64_to_u64(row.get(6)?),
                 job_expire_seconds: i64_to_u64(row.get(7)?),
                 log_rotate_hours: i64_to_u64(row.get(8)?).max(1),
-                log_retain_days: i64_to_u64(row.get(9)?).max(1),
+                log_retain_hours: i64_to_u64(row.get(9)?).max(1),
             })
         },
     )
@@ -46,7 +46,7 @@ pub(crate) fn save_settings(conn: &Connection, s: &GlobalSettings) -> Result<(),
             latency_min_ms = ?1, latency_max_ms = ?2, token_expire_minutes = ?3,
             token_cleanup_seconds = ?4, token_max_per_client = ?5, sign_window_seconds = ?6,
             sign_nonce_ttl_seconds = ?7, job_expire_seconds = ?8,
-            log_rotate_hours = ?9, log_retain_days = ?10
+            log_rotate_hours = ?9, log_retain_hours = ?10
          WHERE id = 1",
         params![
             u64_to_i64(s.latency_min_ms),
@@ -58,7 +58,7 @@ pub(crate) fn save_settings(conn: &Connection, s: &GlobalSettings) -> Result<(),
             u64_to_i64(s.sign_nonce_ttl_seconds),
             u64_to_i64(s.job_expire_seconds),
             u64_to_i64(s.log_rotate_hours),
-            u64_to_i64(s.log_retain_days),
+            u64_to_i64(s.log_retain_hours),
         ],
     )
     .map_err(db_err)?;

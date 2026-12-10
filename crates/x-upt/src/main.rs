@@ -107,6 +107,25 @@ async fn run_serve(cfg: RunConfig) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if cfg.log_rotate_hours.is_some() || cfg.log_retain_hours.is_some() {
+        let mut settings = match store.get_settings() {
+            Ok(s) => s,
+            Err(e) => {
+                error!(error = %e, "failed to load settings for startup log policy override");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(h) = cfg.log_rotate_hours {
+            settings.log_rotate_hours = h;
+        }
+        if let Some(h) = cfg.log_retain_hours {
+            settings.log_retain_hours = h;
+        }
+        if let Err(e) = store.update_settings(settings) {
+            error!(error = %e, "failed to apply startup log policy override");
+            return ExitCode::FAILURE;
+        }
+    }
     let initial_snap = match store.build_snapshot() {
         Ok(s) => s,
         Err(e) => {
@@ -117,7 +136,7 @@ async fn run_serve(cfg: RunConfig) -> ExitCode {
     let logger = match AccessLogger::open_with_policy(
         &cfg.data_dir,
         initial_snap.settings.log_rotate_hours,
-        initial_snap.settings.log_retain_days,
+        initial_snap.settings.log_retain_hours,
     ) {
         Ok(l) => l,
         Err(e) => {

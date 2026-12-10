@@ -184,7 +184,7 @@ def seed_and_verify_preconditions(
     methods = status.get("methods") if isinstance(status.get("methods"), list) else []
     fronts = status.get("fronts") if isinstance(status.get("fronts"), list) else []
 
-    if counts.get("images") == 100 and counts.get("posts") == 1020:
+    if counts.get("images") == 500 and counts.get("posts") == 1020:
         all_off = all(not m.get("enabled") for m in methods) and all(not f.get("enabled") for f in fronts)
         log(st == 200 and all_off, "0.initial.builtin_defaults_all_off", f"imgs={counts.get('images')} posts={counts.get('posts')}")
 
@@ -199,11 +199,11 @@ def seed_and_verify_preconditions(
         code_f, err_f = admin_req(admin_url, "POST", "/api/v1/fronts/rest/enable")
         log(code_f == 409 and bool(err_f.get("missing")), "0.precondition.block.rest", f"status={code_f}")
 
-        # Verify reset restores 100 images + 1,020 posts, then clear for isolated fixture assertions below.
+        # Verify reset restores 500 images + 1,020 posts, then clear for isolated fixture assertions below.
         r_img, r_img_obj = admin_req(admin_url, "POST", "/api/v1/images/reset")
         r_post, r_post_obj = admin_req(admin_url, "POST", "/api/v1/posts/reset")
         log(
-            r_img == 200 and r_img_obj.get("restored") == 100 and r_post == 200 and r_post_obj.get("restored") == 1020,
+            r_img == 200 and r_img_obj.get("restored") == 500 and r_post == 200 and r_post_obj.get("restored") == 1020,
             "0.reset.defaults",
             f"imgs={r_img_obj.get('restored')} posts={r_post_obj.get('restored')}",
         )

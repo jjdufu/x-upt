@@ -1,22 +1,28 @@
-//! Built-in deterministic default posts (1,020 records) and 3-scene benchmark images (100 PNGs).
+//! Built-in deterministic default posts (1,020 records) and 3-scene benchmark images (500 JPEGs, 20-80 KB).
 
-use std::io::Cursor;
 use std::sync::OnceLock;
 
-use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
+use image::RgbImage;
+use image::codecs::jpeg::JpegEncoder;
 
-use crate::imgs::{PhotoScene, average_hash};
+use crate::imgs::{PhotoScene, average_hash, load_image_bytes};
 use crate::services::Post;
 
 /// Total count of built-in default posts (`1..=1020`).
 pub const DEFAULT_POST_COUNT: usize = 1020;
 
-/// Total count of built-in default benchmark images (`img_001.png`..=`img_100.png`).
-pub const DEFAULT_IMAGE_COUNT: usize = 100;
+/// Total count of built-in default benchmark images (`img_001.jpg`..=`img_500.jpg`).
+pub const DEFAULT_IMAGE_COUNT: usize = 500;
+
+/// Minimum target byte size of each built-in benchmark JPEG (`20 KiB`).
+pub const DEFAULT_IMAGE_MIN_BYTES: usize = 20 * 1024;
+
+/// Maximum target byte size of each built-in benchmark JPEG (`80 KiB`).
+pub const DEFAULT_IMAGE_MAX_BYTES: usize = 80 * 1024;
 
 const GENERATED_FIRST_ID: u64 = 21;
 const GENERATED_LAST_ID: u64 = 1020;
-const IMAGE_EDGE: u32 = 120;
+const DEFAULT_IMAGE_LAST_INDEX: u32 = 500;
 
 const SYSTEMS: &[&str] = &[
     "Kafka",
@@ -65,19 +71,19 @@ const REST_USERS: [u64; 34] = [
 /// Pre-encoded built-in benchmark image ready for initial seeding or reset.
 #[derive(Debug, Clone)]
 pub struct DefaultImageSpec {
-    /// Deterministic filename (`img_001.png`..=`img_100.png`).
+    /// Deterministic filename (`img_001.jpg`..=`img_500.jpg`).
     pub filename: String,
-    /// Assigned scene (`1..=40` cover, `41..=70` avatar, `71..=100` banner).
+    /// Assigned scene (`1..=200` cover, `201..=350` avatar, `351..=500` banner).
     pub scene: PhotoScene,
-    /// MIME type (`image/png`).
+    /// MIME type (`image/jpeg`).
     pub mime: &'static str,
-    /// Pixel width (`120`).
+    /// Pixel width.
     pub width: u32,
-    /// Pixel height (`120`).
+    /// Pixel height.
     pub height: u32,
     /// 16-char lowercase hex of 64-bit perceptual average hash.
     pub ahash: String,
-    /// Encoded PNG bytes.
+    /// Encoded JPEG bytes (`20 KiB`..=`80 KiB`).
     pub bytes: Vec<u8>,
 }
 
@@ -93,23 +99,55 @@ pub fn default_posts() -> &'static [Post] {
     })
 }
 
-/// Returns the cached slice of all 100 built-in deterministic default PNG benchmark images.
+/// Generates all 500 built-in deterministic default JPEG benchmark images (`20 KiB`..=`80 KiB`) on demand.
+///
+/// Images are generated in parallel across available CPU cores and are not cached in a process-wide
+/// static so runtime memory is only held by the active snapshot.
 ///
 /// # Errors
-/// Returns an error description if in-memory PNG encoding or perceptual hashing fails.
-pub fn default_images() -> Result<&'static [DefaultImageSpec], String> {
-    static IMAGES: OnceLock<Result<Vec<DefaultImageSpec>, String>> = OnceLock::new();
-    let res = IMAGES.get_or_init(|| {
-        let mut out = Vec::with_capacity(DEFAULT_IMAGE_COUNT);
-        for index in 1..=100u32 {
-            out.push(build_default_image(index)?);
+/// Returns an error description if in-memory JPEG encoding or perceptual hashing fails.
+pub fn default_images() -> Result<Vec<DefaultImageSpec>, String> {
+    let workers = std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(1)
+        .clamp(1, 8);
+    let total = usize::try_from(DEFAULT_IMAGE_LAST_INDEX).unwrap_or(DEFAULT_IMAGE_COUNT);
+    let chunk_size = total.div_ceil(workers);
+
+    let chunks: Result<Vec<Vec<DefaultImageSpec>>, String> = std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for w in 0..workers {
+            let start = w * chunk_size + 1;
+            let end = ((w + 1) * chunk_size).min(total);
+            if start > end {
+                break;
+            }
+            handles.push(
+                scope.spawn(move || -> Result<Vec<DefaultImageSpec>, String> {
+                    let mut part = Vec::with_capacity(end - start + 1);
+                    for idx_usize in start..=end {
+                        let index = u32::try_from(idx_usize).unwrap_or(1);
+                        part.push(build_default_image(index)?);
+                    }
+                    Ok(part)
+                }),
+            );
         }
-        Ok(out)
+        let mut all = Vec::with_capacity(handles.len());
+        for handle in handles {
+            let part = handle
+                .join()
+                .map_err(|_| "default image worker thread panicked".to_string())??;
+            all.push(part);
+        }
+        Ok(all)
     });
-    match res {
-        Ok(list) => Ok(list.as_slice()),
-        Err(msg) => Err(msg.clone()),
+
+    let mut out = Vec::with_capacity(DEFAULT_IMAGE_COUNT);
+    for part in chunks? {
+        out.extend(part);
     }
+    Ok(out)
 }
 
 fn fixed_posts() -> Vec<Post> {
@@ -352,87 +390,348 @@ fn generate_post(id: u64) -> Post {
 
 fn scene_for_index(index: u32) -> PhotoScene {
     match index {
-        1..=40 => PhotoScene::ArticleCover,
-        41..=70 => PhotoScene::Avatar,
+        1..=200 => PhotoScene::ArticleCover,
+        201..=350 => PhotoScene::Avatar,
         _ => PhotoScene::Banner,
     }
 }
 
-fn f64_to_u8_floor(val: f64) -> u8 {
-    let clamped = val.clamp(0.0, 255.0);
-    let mut lo: u16 = 0;
-    let mut hi: u16 = 255;
-    while lo < hi {
-        let mid = (lo + hi).div_ceil(2);
-        let mid_u8 = u8::try_from(mid).unwrap_or(255);
-        if f64::from(mid_u8) <= clamped {
-            lo = mid;
-        } else {
-            hi = mid.saturating_sub(1);
-        }
+fn dims_for_scene(scene: PhotoScene, seed: u64) -> (u32, u32) {
+    match scene {
+        PhotoScene::Avatar => match seed % 3 {
+            0 => (480, 640),
+            1 => (540, 720),
+            _ => (600, 800),
+        },
+        PhotoScene::ArticleCover => match seed % 3 {
+            0 => (640, 480),
+            1 => (720, 540),
+            _ => (800, 600),
+        },
+        PhotoScene::Banner => match seed % 2 {
+            0 => (800, 450),
+            _ => (960, 540),
+        },
     }
-    u8::try_from(lo).unwrap_or(0)
 }
 
-fn pixel_for_pattern(index: u32, x: u32, y: u32) -> Rgb<u8> {
-    let w_f = f64::from(IMAGE_EDGE);
-    let idx_f = f64::from(index);
-    match index % 4 {
-        0 => {
-            let r = f64_to_u8_floor((f64::from(x) / w_f) * 255.0);
-            let g = f64_to_u8_floor((f64::from(y) / w_f) * 255.0);
-            let b = f64_to_u8_floor((idx_f / 100.0) * 255.0);
-            Rgb([r, g, b])
-        }
-        1 => {
-            let half = f64::from(IMAGE_EDGE / 2);
-            let dx = f64::from(x) - half;
-            let dy = f64::from(y) - half;
-            let dist = (dx * dx + dy * dy).sqrt();
-            let r = f64_to_u8_floor((dist / 50.0).sin().abs() * 255.0);
-            let g = f64_to_u8_floor((idx_f / 100.0) * 255.0);
-            let b = f64_to_u8_floor((f64::from(x) / w_f) * 255.0);
-            Rgb([r, g, b])
-        }
-        2 => {
-            if x % 12 < 2 || y % 12 < 2 {
-                Rgb([255, 255, 255])
-            } else {
-                let r = u8::try_from((index * 2) % 256).unwrap_or(0);
-                let g = u8::try_from(x % 256).unwrap_or(0);
-                let b = u8::try_from(y % 256).unwrap_or(0);
-                Rgb([r, g, b])
-            }
-        }
-        _ => {
-            let val = (x + y + index * 5) % 255;
-            let r = u8::try_from(val).unwrap_or(0);
-            let g = u8::try_from(255 - val).unwrap_or(0);
-            let b = u8::try_from((x * y) % 255).unwrap_or(0);
-            Rgb([r, g, b])
+fn splitmix64(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+fn byte_from_u64(v: u64) -> u8 {
+    u8::try_from(v & 0xFF).unwrap_or(0)
+}
+
+fn clamp_i32_u8(v: i32) -> u8 {
+    u8::try_from(v.clamp(0, 255)).unwrap_or(0)
+}
+
+fn target_bytes_for_index(index: u32) -> usize {
+    let idx = u64::from(index);
+    // Triangular-like continuous distribution across 21 KiB..=79 KiB (median ~48 KiB).
+    let span = u64::try_from(DEFAULT_IMAGE_MAX_BYTES - DEFAULT_IMAGE_MIN_BYTES - 2048).unwrap_or(1);
+    let u1 = splitmix64(idx.wrapping_mul(0x517C_C1B7_2722_0A95) ^ 0x101) % span;
+    let u2 = splitmix64(idx.wrapping_mul(0x2545_F491_4F6C_DD1D) ^ 0x202) % span;
+    let mixed = if index.is_multiple_of(5) {
+        // Keep tails populated near 20-30 KB and 70-80 KB.
+        u1
+    } else {
+        (u1 + u2) / 2
+    };
+    DEFAULT_IMAGE_MIN_BYTES + 1024 + usize::try_from(mixed).unwrap_or(0)
+}
+
+#[derive(Clone, Copy)]
+struct ImageParams {
+    w: i32,
+    h: i32,
+    bg_r: i32,
+    bg_g: i32,
+    bg_b: i32,
+    grad_rx: i32,
+    grad_gy: i32,
+    grad_bxy: i32,
+    cx: i32,
+    cy: i32,
+    rx: i32,
+    ry: i32,
+    fg_r: i32,
+    fg_g: i32,
+    fg_b: i32,
+    acc_x: i32,
+    acc_y: i32,
+    acc_r2: i64,
+    acc_dr: i32,
+    acc_dg: i32,
+    acc_db: i32,
+    noise_mask: u64,
+    noise_half: i32,
+    is_avatar: bool,
+    seed: u64,
+}
+
+impl ImageParams {
+    fn from_index(
+        index: u32,
+        scene: PhotoScene,
+        width: u32,
+        height: u32,
+        target_bytes: usize,
+    ) -> Self {
+        let idx = u64::from(index);
+        let h1 = splitmix64(idx ^ 0xA001);
+        let h2 = splitmix64(idx ^ 0xB002);
+        let h3 = splitmix64(idx ^ 0xC003);
+        let h4 = splitmix64(idx ^ 0xD004);
+        let w = i32::try_from(width).unwrap_or(480);
+        let h = i32::try_from(height).unwrap_or(640);
+        let is_avatar = scene == PhotoScene::Avatar;
+
+        let cx =
+            (w / 3) + i32::try_from(h2 % u64::try_from((w / 3).max(1)).unwrap_or(1)).unwrap_or(0);
+        let cy = if is_avatar {
+            (h * 32 / 100)
+                + i32::try_from(h2.rotate_right(16) % u64::try_from((h / 6).max(1)).unwrap_or(1))
+                    .unwrap_or(0)
+        } else {
+            (h / 4)
+                + i32::try_from(h2.rotate_right(16) % u64::try_from((h / 2).max(1)).unwrap_or(1))
+                    .unwrap_or(0)
+        };
+        let rx = (w * 20 / 100)
+            + i32::try_from(h3 % u64::try_from((w / 8).max(1)).unwrap_or(1)).unwrap_or(0);
+        let ry = if is_avatar {
+            (h * 22 / 100)
+                + i32::try_from(h3.rotate_right(12) % u64::try_from((h / 10).max(1)).unwrap_or(1))
+                    .unwrap_or(0)
+        } else {
+            (h * 20 / 100)
+                + i32::try_from(h3.rotate_right(12) % u64::try_from((h / 6).max(1)).unwrap_or(1))
+                    .unwrap_or(0)
+        };
+
+        let acc_x = i32::try_from(h4 % u64::try_from(w.max(1)).unwrap_or(1)).unwrap_or(0);
+        let acc_y =
+            i32::try_from(h4.rotate_right(20) % u64::try_from(h.max(1)).unwrap_or(1)).unwrap_or(0);
+        let acc_rad =
+            i64::from((w.min(h) / 5) + i32::try_from(h4.rotate_right(40) % 60).unwrap_or(0));
+
+        // Higher target size gets richer high-frequency sensor grain so JPEG encoding naturally spans 20-80 KB.
+        let ratio = ((target_bytes.saturating_sub(DEFAULT_IMAGE_MIN_BYTES)) * 100)
+            / (DEFAULT_IMAGE_MAX_BYTES - DEFAULT_IMAGE_MIN_BYTES).max(1);
+        let (noise_mask, noise_half): (u64, i32) = if ratio < 30 {
+            (15, 7)
+        } else if ratio < 70 {
+            (31, 15)
+        } else {
+            (63, 31)
+        };
+
+        let (fg_r, fg_g, fg_b) = if is_avatar {
+            (
+                188 + i32::from(byte_from_u64(h3)) % 52,
+                142 + i32::from(byte_from_u64(h3 >> 8)) % 48,
+                118 + i32::from(byte_from_u64(h3 >> 16)) % 44,
+            )
+        } else {
+            (
+                40 + i32::from(byte_from_u64(h3)) % 190,
+                40 + i32::from(byte_from_u64(h3 >> 8)) % 190,
+                40 + i32::from(byte_from_u64(h3 >> 16)) % 190,
+            )
+        };
+
+        Self {
+            w,
+            h,
+            bg_r: 35 + i32::from(byte_from_u64(h1)) % 150,
+            bg_g: 35 + i32::from(byte_from_u64(h1 >> 8)) % 150,
+            bg_b: 35 + i32::from(byte_from_u64(h1 >> 16)) % 150,
+            grad_rx: i32::from(byte_from_u64(h1 >> 24)) % 140 - 70,
+            grad_gy: i32::from(byte_from_u64(h1 >> 32)) % 140 - 70,
+            grad_bxy: i32::from(byte_from_u64(h1 >> 40)) % 120 - 60,
+            cx,
+            cy,
+            rx: rx.max(24),
+            ry: ry.max(24),
+            fg_r,
+            fg_g,
+            fg_b,
+            acc_x,
+            acc_y,
+            acc_r2: acc_rad * acc_rad,
+            acc_dr: i32::from(byte_from_u64(h2 >> 32)) % 120 - 60,
+            acc_dg: i32::from(byte_from_u64(h2 >> 40)) % 120 - 60,
+            acc_db: i32::from(byte_from_u64(h2 >> 48)) % 120 - 60,
+            noise_mask,
+            noise_half,
+            is_avatar,
+            seed: splitmix64(idx ^ 0xE005),
         }
     }
+}
+
+fn render_synthetic_rgb(params: ImageParams) -> RgbImage {
+    let width = u32::try_from(params.w).unwrap_or(480);
+    let height = u32::try_from(params.h).unwrap_or(640);
+    let total_bytes = usize::try_from(width)
+        .unwrap_or(480)
+        .saturating_mul(usize::try_from(height).unwrap_or(640))
+        .saturating_mul(3);
+    let mut raw = Vec::with_capacity(total_bytes);
+    let rx2 = i64::from(params.rx) * i64::from(params.rx);
+    let ry2 = i64::from(params.ry) * i64::from(params.ry);
+    let rhs = rx2 * ry2;
+    let shoulder_y = params.cy + params.ry + (params.ry / 4);
+    let shoulder_rx = (params.rx * 17) / 10;
+    let shoulder_rx2 = i64::from(shoulder_rx) * i64::from(shoulder_rx);
+    let mut rng = params.seed;
+    let w_plus_h = (params.w + params.h).max(1);
+
+    for y in 0..params.h {
+        let g_row = params.bg_g + (params.grad_gy * y) / params.h;
+        let ady2 = i64::from(y - params.acc_y) * i64::from(y - params.acc_y);
+        let dy_term = i64::from(y - params.cy) * i64::from(y - params.cy) * rx2;
+        let eye_band =
+            params.is_avatar && y > params.cy - (params.ry / 4) && y < params.cy - (params.ry / 10);
+        let mouth_band =
+            params.is_avatar && y > params.cy + (params.ry / 3) && y < params.cy + (params.ry / 2);
+        let in_shoulder_y = params.is_avatar && y >= shoulder_y;
+
+        for x in 0..params.w {
+            let mut r = params.bg_r + (params.grad_rx * x) / params.w;
+            let mut g = g_row;
+            let mut b = params.bg_b + (params.grad_bxy * (x + y)) / w_plus_h;
+
+            let adx = i64::from(x - params.acc_x);
+            if adx * adx + ady2 < params.acc_r2 {
+                r += params.acc_dr;
+                g += params.acc_dg;
+                b += params.acc_db;
+            }
+
+            let dx = i64::from(x - params.cx);
+            if dx * dx * ry2 + dy_term <= rhs {
+                let shade = i32::try_from((dx * 28) / i64::from(params.rx)).unwrap_or(0);
+                r = params.fg_r - shade;
+                g = params.fg_g - (shade / 2);
+                b = params.fg_b - (shade / 2);
+                if eye_band {
+                    let eye_x = (x - params.cx).abs();
+                    if eye_x > params.rx / 6 && eye_x < params.rx / 2 {
+                        r -= 78;
+                        g -= 72;
+                        b -= 68;
+                    }
+                } else if mouth_band && (x - params.cx).abs() < params.rx / 3 {
+                    r -= 32;
+                    g -= 52;
+                    b -= 48;
+                }
+            } else if in_shoulder_y && dx * dx <= shoulder_rx2 {
+                r = (params.bg_r ^ 0x5A) & 0xBF;
+                g = (params.bg_g ^ 0x3C) & 0xBF;
+                b = (params.bg_b ^ 0x6E) & 0xBF;
+            }
+
+            let wave = (((x + y) >> 4) & 1) * 9 - 4;
+            rng = rng
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let n1 = i32::from(byte_from_u64((rng >> 32) & params.noise_mask)) - params.noise_half;
+            let n2 = i32::from(byte_from_u64((rng >> 40) & params.noise_mask)) - params.noise_half;
+            let n3 = i32::from(byte_from_u64((rng >> 48) & params.noise_mask)) - params.noise_half;
+
+            raw.push(clamp_i32_u8(r + wave + n1));
+            raw.push(clamp_i32_u8(g - wave + n2));
+            raw.push(clamp_i32_u8(b + n3));
+        }
+    }
+    RgbImage::from_raw(width, height, raw).unwrap_or_else(|| RgbImage::new(width, height))
+}
+
+fn encode_jpeg_with_quality(img: &RgbImage, quality: u8) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::with_capacity(64 * 1024);
+    let mut encoder = JpegEncoder::new_with_quality(&mut bytes, quality);
+    encoder
+        .encode_image(img)
+        .map_err(|e| format!("encode default jpeg failed: {e}"))?;
+    Ok(bytes)
+}
+
+fn encode_jpeg_to_target(img: &RgbImage, target_bytes: usize) -> Result<Vec<u8>, String> {
+    let mut lo: u8 = 15;
+    let mut hi: u8 = 96;
+    let initial_q = u8::try_from(
+        42 + ((target_bytes.saturating_sub(DEFAULT_IMAGE_MIN_BYTES)) * 46)
+            / (DEFAULT_IMAGE_MAX_BYTES - DEFAULT_IMAGE_MIN_BYTES).max(1),
+    )
+    .unwrap_or(68)
+    .clamp(lo, hi);
+
+    let mut q = initial_q;
+    let mut best: Option<Vec<u8>> = None;
+
+    for _ in 0..6 {
+        let bytes = encode_jpeg_with_quality(img, q)?;
+        let len = bytes.len();
+        let in_bounds = (DEFAULT_IMAGE_MIN_BYTES..=DEFAULT_IMAGE_MAX_BYTES).contains(&len);
+        let diff = len.abs_diff(target_bytes);
+        let is_better = match &best {
+            None => true,
+            Some(prev) => {
+                let prev_in =
+                    (DEFAULT_IMAGE_MIN_BYTES..=DEFAULT_IMAGE_MAX_BYTES).contains(&prev.len());
+                match (in_bounds, prev_in) {
+                    (true, false) => true,
+                    (false, true) => false,
+                    _ => diff < prev.len().abs_diff(target_bytes),
+                }
+            }
+        };
+        if is_better {
+            best = Some(bytes);
+        }
+        if in_bounds && diff <= 4096 {
+            break;
+        }
+        if len < target_bytes {
+            lo = q.saturating_add(1).min(hi);
+        } else {
+            hi = q.saturating_sub(1).max(lo);
+        }
+        let next_q = lo.midpoint(hi);
+        if next_q == q {
+            break;
+        }
+        q = next_q;
+    }
+
+    best.ok_or_else(|| "encode default jpeg produced no output".to_string())
 }
 
 fn build_default_image(index: u32) -> Result<DefaultImageSpec, String> {
-    let mut img = RgbImage::new(IMAGE_EDGE, IMAGE_EDGE);
-    for (x, y, px) in img.enumerate_pixels_mut() {
-        *px = pixel_for_pattern(index, x, y);
-    }
-    let dyn_img = DynamicImage::ImageRgb8(img);
-    let hash = average_hash(&dyn_img).ok_or_else(|| "default image aHash failed".to_string())?;
-    let mut bytes = Vec::new();
-    let mut cursor = Cursor::new(&mut bytes);
-    dyn_img
-        .write_to(&mut cursor, ImageFormat::Png)
-        .map_err(|e| format!("encode default png failed: {e}"))?;
+    let scene = scene_for_index(index);
+    let dim_seed = splitmix64(u64::from(index) ^ 0xF006);
+    let (width, height) = dims_for_scene(scene, dim_seed);
+    let target_bytes = target_bytes_for_index(index);
+    let params = ImageParams::from_index(index, scene, width, height, target_bytes);
+    let img = render_synthetic_rgb(params);
+    let bytes = encode_jpeg_to_target(&img, target_bytes)?;
+    // Hash the decoded JPEG bytes so comparing the exact stored file always yields Hamming distance 0.
+    let decoded = load_image_bytes(&bytes)?;
+    let hash = average_hash(&decoded).ok_or_else(|| "default image aHash failed".to_string())?;
 
     Ok(DefaultImageSpec {
-        filename: format!("img_{index:03}.png"),
-        scene: scene_for_index(index),
-        mime: "image/png",
-        width: IMAGE_EDGE,
-        height: IMAGE_EDGE,
+        filename: format!("img_{index:03}.jpg"),
+        scene,
+        mime: "image/jpeg",
+        width,
+        height,
         ahash: format!("{hash:016x}"),
         bytes,
     })

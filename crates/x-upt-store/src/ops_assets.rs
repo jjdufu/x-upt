@@ -223,7 +223,7 @@ pub fn clear_all_images(conn: &mut Connection, data_dir: &Path) -> Result<usize,
     Ok(deleted)
 }
 
-/// Replaces all stored images with the 100 built-in deterministic 3-scene benchmark PNGs.
+/// Replaces all stored images with the 500 built-in deterministic 3-scene benchmark JPEGs.
 ///
 /// # Errors
 /// Returns [`AppError::Internal`] on image generation, filesystem, or `SQLite` errors.

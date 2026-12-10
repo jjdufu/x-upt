@@ -25,7 +25,7 @@ AUTH_HEADER=()
 
 ## 2. 一键拉起 3 核心业务与 REST 接入面
 
-首次启动后，数据库内置 1,020 条帖子与 100 张 3 场景图片，所有业务子接口与接入面初始关闭。按以下顺序执行即可拉起服务并调用：
+首次启动后，数据库内置 1,020 条帖子与 500 张 3 场景图片（20–80 KB JPEG），所有业务子接口与接入面初始关闭。按以下顺序执行即可拉起服务并调用：
 
 ```bash
 # 1. 创建应用凭据
@@ -150,7 +150,7 @@ curl -fsS -X DELETE "${ADMIN}/api/v1/images/<IMAGE_ID>" "${AUTH_HEADER[@]}"
 # 清空全部图片（须先停用 photos.render 与 imgdef.compare）
 curl -fsS -X DELETE "${ADMIN}/api/v1/images" "${AUTH_HEADER[@]}"
 
-# 一键恢复 100 张内置 3 场景默认图片
+# 一键恢复 500 张内置 3 场景默认图片
 curl -fsS -X POST "${ADMIN}/api/v1/images/reset" "${AUTH_HEADER[@]}"
 ```
 

@@ -92,11 +92,13 @@ test("default builtin assets -> clear blocks switches -> reset & upload -> enabl
 
   await page.getByTestId("nav-assets").click();
   await expect(page.getByTestId("image-scene-select")).toBeVisible();
-  await expect(page.locator('[data-testid^="image-item-"]')).toHaveCount(100);
+  await expect(page.getByTestId("image-total-count")).toHaveText("共 500 张");
+  await expect(page.locator('[data-testid^="image-item-"]')).toHaveCount(24);
 
   // Clear all default images -> switches must lock to 未就绪
   await page.getByTestId("image-clear-btn").click();
   await page.getByTestId("image-clear-confirm").click();
+  await expect(page.getByTestId("image-total-count")).toHaveText("共 0 张");
   await expect(page.locator('[data-testid^="image-item-"]')).toHaveCount(0);
 
   await page.getByTestId("nav-fronts").click();
@@ -105,11 +107,12 @@ test("default builtin assets -> clear blocks switches -> reset & upload -> enabl
   await expect(page.getByTestId("method-badge-x_upt.photos.render")).toHaveText("未就绪");
   await expect(page.getByTestId("method-badge-x_upt.imgdef.compare")).toHaveText("未就绪");
 
-  // Restore default 100 images via UI button + upload 1 custom image
+  // Restore default 500 images via UI button + upload 1 custom image
   await page.getByTestId("nav-assets").click();
   await page.getByTestId("image-reset-btn").click();
   await page.getByTestId("image-reset-confirm").click();
-  await expect(page.locator('[data-testid^="image-item-"]')).toHaveCount(100);
+  await expect(page.getByTestId("image-total-count")).toHaveText("共 500 张");
+  await expect(page.locator('[data-testid^="image-item-"]')).toHaveCount(24);
 
   await page.getByTestId("image-scene-select").selectOption("article_cover");
   await page.getByTestId("image-file-input").setInputFiles({
@@ -121,7 +124,7 @@ test("default builtin assets -> clear blocks switches -> reset & upload -> enabl
   await expect(uploadBtn).toBeEnabled();
   await uploadBtn.click();
   await expect(uploadBtn).toBeDisabled();
-  await expect(page.locator('[data-testid^="image-item-"]')).toHaveCount(101);
+  await expect(page.getByTestId("image-total-count")).toHaveText("共 501 张");
 
   await page.getByTestId("nav-fronts").click();
   await expect(photosSwitch).toBeEnabled();

@@ -234,7 +234,41 @@ mod tests {
             .iter()
             .filter(|i| i.scene == PhotoScene::Banner)
             .count();
-        assert_eq!((covers, avatars, banners), (40, 30, 30));
+        assert_eq!((covers, avatars, banners), (200, 150, 150));
+        let mut distinct_hashes = HashSet::new();
+        let mut distinct_buckets = HashSet::new();
+        for img in &imgs {
+            assert_eq!(img.mime, "image/jpeg");
+            assert!(
+                (crate::defaults::DEFAULT_IMAGE_MIN_BYTES
+                    ..=crate::defaults::DEFAULT_IMAGE_MAX_BYTES)
+                    .contains(&img.bytes.len()),
+                "image {} size {} out of 20-80 KiB range",
+                img.filename,
+                img.bytes.len()
+            );
+            distinct_hashes.insert(img.ahash.clone());
+            distinct_buckets.insert(img.bytes.len() / (5 * 1024));
+        }
+        assert!(
+            distinct_hashes.len() >= 400,
+            "expected diverse aHashes, got {}",
+            distinct_hashes.len()
+        );
+        assert!(
+            distinct_buckets.len() >= 10,
+            "expected continuous 20-80 KiB size spread, got {} buckets",
+            distinct_buckets.len()
+        );
+        // Verify stored aHash matches decoded JPEG bytes (exact self-compare yields distance 0).
+        for sample_idx in [0usize, 200, 350] {
+            let spec = imgs
+                .get(sample_idx)
+                .ok_or("missing built-in sample image")?;
+            let decoded = crate::imgs::load_image_bytes(&spec.bytes)?;
+            let recomputed = average_hash(&decoded).ok_or("recomputed aHash failed")?;
+            assert_eq!(format!("{recomputed:016x}"), spec.ahash);
+        }
 
         let empty_custom = serde_json::Map::new();
         for spec in specs {

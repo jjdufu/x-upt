@@ -212,7 +212,7 @@ pub async fn clear_images(
     Ok(Json(serde_json::json!({ "deleted": deleted })))
 }
 
-/// `POST /api/v1/images/reset` handler restoring the 100 built-in 3-scene benchmark images.
+/// `POST /api/v1/images/reset` handler restoring the 500 built-in 3-scene benchmark images.
 pub async fn reset_images(
     State(state): State<AdminState>,
 ) -> Result<Json<serde_json::Value>, ApiError> {

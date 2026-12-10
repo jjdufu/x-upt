@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 
 import {
   clearImages,
@@ -45,11 +45,31 @@ const clearConfirmOpen = ref(false);
 const images = ref<ImageMeta[]>([]);
 const selectedIds = ref<string[]>([]);
 
+const PAGE_SIZE = 24;
+const currentPage = ref(1);
+
 const filteredImages = computed(() => {
   if (filterScene.value === "all") {
     return images.value;
   }
   return images.value.filter((img) => img.scene === filterScene.value);
+});
+
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredImages.value.length / PAGE_SIZE)));
+
+const pagedImages = computed(() => {
+  const start = (currentPage.value - 1) * PAGE_SIZE;
+  return filteredImages.value.slice(start, start + PAGE_SIZE);
+});
+
+watch(filterScene, () => {
+  currentPage.value = 1;
+});
+
+watch(totalPages, (pages) => {
+  if (currentPage.value > pages) {
+    currentPage.value = pages;
+  }
 });
 
 const sceneCounts = computed(() => {
@@ -267,6 +287,7 @@ onMounted(() => {
     <UiCard title="已导入素材">
       <template #actions>
         <div class="flex flex-wrap items-center gap-2">
+          <UiBadge tone="neutral" data-testid="image-total-count">共 {{ images.length }} 张</UiBadge>
           <UiBadge tone="neutral">封面 {{ sceneCounts.cover }}</UiBadge>
           <UiBadge tone="neutral">头像 {{ sceneCounts.avatar }}</UiBadge>
           <UiBadge tone="neutral">横幅 {{ sceneCounts.banner }}</UiBadge>
@@ -319,53 +340,84 @@ onMounted(() => {
         暂无图片素材
       </div>
 
-      <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div
-          v-for="img in filteredImages"
-          :key="img.id"
-          :data-testid="`image-item-${img.id}`"
-          class="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs transition-colors hover:border-slate-300"
-        >
-          <div class="relative aspect-video bg-slate-100">
-            <img
-              :src="imageRawUrl(img.id)"
-              :alt="img.filename"
-              loading="lazy"
-              class="h-full w-full object-contain"
-            />
-            <input
-              type="checkbox"
-              :checked="selectedIds.includes(img.id)"
-              class="absolute top-2 left-2 h-4 w-4 cursor-pointer rounded border-slate-300"
-              :aria-label="img.filename"
-              @change="toggleSelect(img.id)"
-            />
+      <div v-else class="space-y-4">
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div
+            v-for="img in pagedImages"
+            :key="img.id"
+            :data-testid="`image-item-${img.id}`"
+            class="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs transition-colors hover:border-slate-300"
+          >
+            <div class="relative aspect-video bg-slate-100">
+              <img
+                :src="imageRawUrl(img.id)"
+                :alt="img.filename"
+                loading="lazy"
+                class="h-full w-full object-contain"
+              />
+              <input
+                type="checkbox"
+                :checked="selectedIds.includes(img.id)"
+                class="absolute top-2 left-2 h-4 w-4 cursor-pointer rounded border-slate-300"
+                :aria-label="img.filename"
+                @change="toggleSelect(img.id)"
+              />
+            </div>
+            <div class="flex flex-1 flex-col p-3 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="truncate font-medium text-slate-900" :title="img.filename">
+                  {{ img.filename }}
+                </span>
+                <UiBadge tone="info">{{ sceneLabel(img.scene) }}</UiBadge>
+              </div>
+              <div class="mt-1.5 flex items-center justify-between text-slate-500">
+                <span>{{ img.width }}×{{ img.height }}</span>
+                <span>{{ formatBytes(img.size) }}</span>
+              </div>
+              <p class="mt-1 truncate font-mono text-[11px] text-slate-500" :title="img.ahash">
+                aHash {{ img.ahash }}
+              </p>
+              <div class="mt-auto flex justify-end border-t border-slate-100 pt-2.5">
+                <UiButton
+                  size="sm"
+                  variant="danger"
+                  :disabled="deleting"
+                  :test-id="`image-delete-${img.id}`"
+                  @click="handleDeleteOne(img.id)"
+                >
+                  删除
+                </UiButton>
+              </div>
+            </div>
           </div>
-          <div class="flex flex-1 flex-col p-3 text-xs">
-            <div class="flex items-center justify-between gap-2">
-              <span class="truncate font-medium text-slate-900" :title="img.filename">
-                {{ img.filename }}
-              </span>
-              <UiBadge tone="info">{{ sceneLabel(img.scene) }}</UiBadge>
-            </div>
-            <div class="mt-1.5 flex items-center justify-between text-slate-500">
-              <span>{{ img.width }}×{{ img.height }}</span>
-              <span>{{ formatBytes(img.size) }}</span>
-            </div>
-            <p class="mt-1 truncate font-mono text-[11px] text-slate-500" :title="img.ahash">
-              aHash {{ img.ahash }}
-            </p>
-            <div class="mt-auto flex justify-end border-t border-slate-100 pt-2.5">
-              <UiButton
-                size="sm"
-                variant="danger"
-                :disabled="deleting"
-                :test-id="`image-delete-${img.id}`"
-                @click="handleDeleteOne(img.id)"
-              >
-                删除
-              </UiButton>
-            </div>
+        </div>
+
+        <div
+          v-if="totalPages > 1"
+          class="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-600"
+        >
+          <span>
+            第 {{ currentPage }} / {{ totalPages }} 页（当前筛选 {{ filteredImages.length }} 张）
+          </span>
+          <div class="flex items-center gap-2">
+            <UiButton
+              size="sm"
+              variant="secondary"
+              :disabled="currentPage <= 1"
+              test-id="image-page-prev"
+              @click="currentPage -= 1"
+            >
+              上一页
+            </UiButton>
+            <UiButton
+              size="sm"
+              variant="secondary"
+              :disabled="currentPage >= totalPages"
+              test-id="image-page-next"
+              @click="currentPage += 1"
+            >
+              下一页
+            </UiButton>
           </div>
         </div>
       </div>
@@ -373,7 +425,7 @@ onMounted(() => {
 
     <UiDialog v-model:open="resetConfirmOpen" title="恢复默认图片">
       <p class="text-sm text-slate-600">
-        当前图片库将被替换为 100 张内置 3 场景默认基准图（文章封面 40 张、用户头像 30 张、横幅海报 30 张）。
+        当前图片库将被替换为 500 张内置 3 场景默认基准图（文章封面 200 张、用户头像 150 张、横幅海报 150 张，单张 20–80 KB JPEG）。
       </p>
       <div class="mt-4 flex justify-end gap-2">
         <UiButton variant="secondary" @click="resetConfirmOpen = false">取消</UiButton>

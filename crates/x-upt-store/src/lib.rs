@@ -615,17 +615,17 @@ mod tests {
         {
             let store = Store::open(&dir)?;
             let status = store.system_status("0.1.0", "127.0.0.1:18768", 18768, &HashSet::new())?;
-            assert_eq!(status.counts.images, 100);
-            assert_eq!(status.counts.images_by_scene.article_cover, 40);
-            assert_eq!(status.counts.images_by_scene.avatar, 30);
-            assert_eq!(status.counts.images_by_scene.banner, 30);
+            assert_eq!(status.counts.images, 500);
+            assert_eq!(status.counts.images_by_scene.article_cover, 200);
+            assert_eq!(status.counts.images_by_scene.avatar, 150);
+            assert_eq!(status.counts.images_by_scene.banner, 150);
             assert_eq!(status.counts.posts, 1020);
             assert_eq!(status.counts.apps, 0);
             assert!(status.methods.iter().all(|m| !m.enabled && m.can_enable));
             assert!(status.fronts.iter().all(|f| !f.enabled && !f.can_enable));
 
             // Clearing assets locks switches until images/posts are restored or imported.
-            assert_eq!(store.clear_images()?, 100);
+            assert_eq!(store.clear_images()?, 500);
             assert_eq!(store.clear_posts()?, 1020);
             assert!(
                 store
@@ -645,9 +645,9 @@ mod tests {
             );
 
             // Restoring defaults unlocks all 3 core methods again.
-            assert_eq!(store.reset_default_images()?.len(), 100);
+            assert_eq!(store.reset_default_images()?.len(), 500);
             assert_eq!(store.reset_default_posts()?, 1020);
-            assert_eq!(store.clear_images()?, 100);
+            assert_eq!(store.clear_images()?, 500);
             assert_eq!(store.clear_posts()?, 1020);
 
             // Import 1 image -> imgdef unlocks, photos.render still blocked until all 3 scenes exist.

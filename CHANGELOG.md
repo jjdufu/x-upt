@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.7](https://github.com/jjdufu/x-upt/compare/v0.1.6...v0.1.7) (2026-12-10)
+
+### Features
+
+* **log:** 支持小时级日志保留(默认3h)、1h 压缩轮转与环境变量配置 ([62a774e](https://github.com/jjdufu/x-upt/commit/62a774ed45b03578054f759b85c12d20c1fa6691))
+
 ## [0.1.6](https://github.com/jjdufu/x-upt/compare/v0.1.5...v0.1.6) (2026-12-05)
 
 ### Features
